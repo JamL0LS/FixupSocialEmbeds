@@ -11,266 +11,396 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  */
 
-
 (() => {
-
-
-
-
-
-const DEFAULT_REPLACEMENTS = [
+  const DEFAULT_REPLACEMENTS = [
     { inputHost: "x.com", outputHost: "fixupx.com" },
     { inputHost: "instagram.com", outputHost: "hhinstagram.com" },
     { inputHost: "reddit.com", outputHost: "vxreddit.com" },
     { inputHost: "bsky.app", outputHost: "fxbsky.app" },
-    { inputHost: "twitter.com", outputHost: "fxtwitter.com" }
-];
+    { inputHost: "twitter.com", outputHost: "fxtwitter.com" },
+  ];
 
-const URL_REGEX = /(https?:\/\/[^\s<]+[^<.,:;"'>)|\]\s])/gi;
-
-function normalizeHost(value) {
-    const trimmed = value.trim().toLowerCase();
-    if (!trimmed) return "";
-
-    try {
-        return new URL(trimmed.includes("://") ? trimmed : `https://${trimmed}`).hostname;
-    } catch {
-        return trimmed.replace(/^\.+|\.+$/g, "");
-    }
-}
-
-function replaceUrlHost(value, replacements) {
+  // Site switches apply before host overrides or tracking cleanup.
+  const groups = {
+    X: ["x.com"],
+    Twitter: ["twitter.com"],
+    Instagram: ["instagram.com"],
+    Reddit: ["reddit.com"],
+    Bluesky: ["bsky.app"],
+    YouTube: ["youtube.com", "m.youtube.com", "youtu.be"],
+    Pixiv: ["pixiv.net"],
+    Mastodon: ["mastodon.social"],
+    TikTok: ["tiktok.com", "m.tiktok.com", "vt.tiktok.com", "vm.tiktok.com"],
+    Facebook: ["facebook.com", "m.facebook.com"],
+    Threads: ["threads.net", "threads.com"],
+    Twitch: ["twitch.tv", "clips.twitch.tv", "m.twitch.tv"],
+    Bilibili: ["bilibili.com", "m.bilibili.com"],
+    Pinterest: ["pinterest.com"],
+    Snapchat: ["snapchat.com"],
+    Imgur: ["imgur.com", "m.imgur.com"],
+    Tumblr: ["tumblr.com"],
+    DeviantArt: ["deviantart.com"],
+    Newgrounds: ["newgrounds.com"],
+    SoundCloud: ["soundcloud.com"],
+    Spotify: ["open.spotify.com"],
+    RedNote: ["xhslink.com"],
+    Weibo: ["weibo.com"],
+    LinkedIn: ["linkedin.com"],
+    HoYoLAB: ["hoyolab.com"],
+    Bandcamp: ["bandcamp.com"],
+  };
+  const siteByHost = new Map(Object.entries(groups).flatMap(([site, hosts]) => hosts.map((h) => [h, site])));
+  const option = (description, value = true) => ({
+    type: equicord.OptionType.BOOLEAN,
+    description,
+    default: value,
+  });
+  const settings = equicord.definePluginSettings({
+    hosts: {
+      type: equicord.OptionType.STRING,
+      description: "Comma-separated input=output host pairs",
+      default: DEFAULT_REPLACEMENTS.map((r) => r.inputHost + "=" + r.outputHost).join(", "),
+    },
+    stripTracking: option("Remove known tracking parameters on supported links"),
+    instagramStories: option(
+      "Experimental public Story links via oginstagram.com. May fail for expired or private Stories.",
+      false,
+    ),
+    ...Object.fromEntries(Object.keys(groups).map((site) => [site, option("Process " + site + " links")])),
+  });
+  function siteFor(host) {
+    if (/^[\w-]+\.tumblr\.com$/.test(host)) return "Tumblr";
+    if (/^[\w-]+\.bandcamp\.com$/.test(host)) return "Bandcamp";
+    if (
+      /^(?:(?:[a-z]{2}|[a-z]{2}-[a-z]{2})\.)?pinterest\.(?:com|co\.uk|ca|de|es|fr|it|jp|com\.au|com\.mx|com\.br|co\.kr|pt|ch|at|se|nz|ph|cl|dk|ie|nl|ru|co\.nz|co\.in|in)$/.test(
+        host,
+      )
+    )
+      return "Pinterest";
+    return siteByHost.get(host);
+  }
+  function rewrite(value, rules) {
     let url;
-
     try {
-        url = new URL(value);
+      url = new URL(value);
     } catch {
-        return value;
+      return value;
     }
-
-    if (url.username || url.password) return value;
-    const currentHost = url.hostname.toLowerCase();
-    const replacement = replacements.find(rule =>
-        normalizeHost(rule.inputHost) === currentHost
-        && normalizeHost(rule.outputHost)
-);
-
-    if (!replacement) return special(url) || value;
-
-    url.hostname = normalizeHost(replacement.outputHost);
-    return url.toString();
-}
-
-function replaceSocialHosts(content, replacements) {
-    if (!/https?:\/\//i.test(content)) return content;
-    return content.replace(URL_REGEX, url => replaceUrlHost(url, replacements));
-}
-
-
-const settings = equicord.definePluginSettings({
-    hosts: {type: equicord.OptionType.STRING, description: "Comma-separated input=output host pairs",
-        default: DEFAULT_REPLACEMENTS.map(r=>r.inputHost+"="+r.outputHost).join(", ")}
-});
-
-function special(url) {
-    const host=url.hostname.toLowerCase().replace(/^www\./,"");
-    const path=url.pathname, suffix=url.search+url.hash;
-    if (url.port) return;
-    function via(primary, p=path, backupPath=p) {
-        const dest=routes.get(primary) ?? primary;
-        if (!dest) return;
-        return "https://"+dest+(dest===primary?p:backupPath)+suffix;
+    if (
+      url.username ||
+      url.password ||
+      url.port ||
+      value.includes("\\") ||
+      /[?&](?:signature|sig|token|x-amz-signature|x-goog-signature|xsec_token|access_token|authkey|secret_token|key-pair-id|policy)=/i.test(
+        value,
+      )
+    )
+      return value;
+    const raw = url.hostname.toLowerCase(),
+      host = raw.replace(/^www\./, "");
+    const site = siteFor(host);
+    const rule = rules.find((r) => r.inputHost === raw);
+    if ((!site && !rule) || (site && settings.store[site] === false)) return value;
+    const path = url.pathname;
+    let original = value;
+    if (site && settings.store.stripTracking !== false && url.search) {
+      const kept = url.search
+        .slice(1)
+        .split("&")
+        .filter((part) => {
+          const key = part.split("=")[0].toLowerCase();
+          if (/^(utm_\w+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|igsh)$/.test(key)) return false;
+          if (["YouTube", "Spotify", "SoundCloud"].includes(site) && key === "si") return false;
+          if (site === "TikTok" && /^(?:_r|_t|is_from_webapp|sender_device|sender_web_id)$/.test(key))
+            return false;
+          if (site === "Bilibili" && /^spm_id_from$/.test(key)) return false;
+          return true;
+        })
+        .join("&");
+      if (kept !== url.search.slice(1)) {
+        original = value.slice(0, value.indexOf("?")) + (kept ? "?" + kept : "") + url.hash;
+        url.search = kept ? "?" + kept : "";
+      }
     }
-    let m;
-    if (["youtube.com","m.youtube.com"].includes(host) && (m=path.match(/^\/shorts\/([\w-]{11})\/?$/))) {
-        const extra=url.search.slice(1).split("&").filter(x=>x&&!/^v=/i.test(x));
-        return "https://www.youtube.com/watch?v="+m[1]+(extra.length?"&"+extra.join("&"):"")+url.hash;
+    if (site === "Instagram" && /^\/stories(?:\/|$)/i.test(path)) {
+      if (!settings.store.instagramStories || !/^\/stories\/(?!highlights\/)[\w.]+\/\d+\/?$/.test(path))
+        return original;
+      return "https://oginstagram.com" + path + url.search + url.hash;
     }
-    if (host==="pixiv.net" && (m=path.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(artworks\/\d+)\/?$/i)))
-        return via("www.phixiv.net","/"+m[1]);
-    if (host==="mastodon.social" && /^\/@[\w.-]+\/\d+\/?$/.test(path))
-        return via("fxmas.to","/mastodon.social"+path);
-    if (["tiktok.com","m.tiktok.com"].includes(host) && /^\/@[\w.-]+\/video\/\d+\/?$/.test(path))
-        return via("tnktok.com");
-    if (["vm.tiktok.com","vt.tiktok.com"].includes(host) && /^\/[\w-]+\/?$/.test(path)) {
-        const dest=routes.get("tnktok.com") ?? "tnktok.com";
-        if (dest) return "https://"+host.slice(0,3)+dest+path+suffix;
+    if (rule) {
+      if (!rule.outputHost) return original;
+      url.hostname = rule.outputHost;
+      return url.toString();
     }
-    if (["facebook.com","m.facebook.com"].includes(host) && /^\/reel\/\d+\/?$/.test(path))
-        return via("facebed.com");
-    if (["threads.net","threads.com"].includes(host) && /^\/@[\w.-]+\/post\/[\w-]+\/?$/.test(path))
-        return via("fixthreads.seria.moe");
-    if (host==="clips.twitch.tv" && (m=path.match(/^\/([\w-]{8,})\/?$/)) ||
-        ["twitch.tv","m.twitch.tv"].includes(host) && (m=path.match(/^\/\w+\/clip\/([\w-]{8,})\/?$/)))
-        return via("fxtwitch.seria.moe","/clip/"+m[1],"/"+m[1]);
-    if (["bilibili.com","m.bilibili.com"].includes(host) && /^\/video\/BV[a-zA-Z0-9]{10}\/?$/.test(path))
-        return via("fxbilibili.seria.moe");
-    if (/^(?:(?:[a-z]{2}|[a-z]{2}-[a-z]{2})\.)?pinterest\.(?:com|co\.uk|ca|de|es|fr|it|jp|com\.au|com\.mx|com\.br|co\.kr|pt|ch|at|se|nz|ph|cl|dk|ie|nl|ru|co\.nz|co\.in|in)$/.test(host) &&
-        /^\/pin\/(?:[\w-]+--)?\d+\/?$/.test(path))
-        return "https://www.pinterest.com"+path+suffix;
-}
-
-const providers = [
-    ["fixupx.com","fxtwitter.com","/jack/status/20","just setting up my twttr"],
-    ["fxtwitter.com","fixupx.com","/jack/status/20","just setting up my twttr"],
-    ["hhinstagram.com","eeinstagram.com","/p/BsOGulcndj-/","world_record_egg"],
-    ["vxreddit.com","old.reddit.com","/r/pics/comments/92dd8/test_post_please_ignore/","test post please ignore"],
-    ["fxbsky.app","bskye.app","/profile/pfrazee.com/post/3lech75aa7k2f","kit pics"]
-];
-const routes = new Map();
-let timer;
-providers.push(...[
-  [
-    "www.phixiv.net",
-    "www.ppxiv.net",
-    "/artworks/124748386",
-    "mika pikazo",
-    "og:image"
-  ],
-  [
-    "fxmas.to",
-    "",
-    "/mastodon.social/@wonderofscience/110723800573904226",
-    "wonder of science",
-    "og:video"
-  ],
-  [
-    "tnktok.com",
-    "kktiktok.com",
-    "/@willsmith/video/7032216839878905134",
-    "willsmith",
-    "og:video"
-  ],
-  [
-    "facebed.com",
-    "www.facebed.com",
-    "/reel/578721235067082",
-    "double",
-    "og:video"
-  ],
-  [
-    "fixthreads.seria.moe",
-    "fzthreads.com",
-    "/@zuck/post/DTa3-B1EbTp",
-    "@zuck",
-    "og:image"
-  ],
-  [
-    "fxtwitch.seria.moe",
-    "clips.twitch.tv",
-    "/clip/ColdbloodedPowerfulDurianPupper-zS2syJ91CNRIqC4v",
-    "forsen",
-    "og:video"
-  ],
-  [
-    "fxbilibili.seria.moe",
-    "vxbilibili.com",
-    "/video/BV1SMaJ6nETt",
-    "mate 90",
-    "og:video"
-  ]
-]);
-async function healthy(host,path,marker,tag="og:"){
-    if(!host) return false;
-    try {
-        const headers={"User-Agent":"Discordbot/2.0 (+https://discordapp.com)"};
-        if(host==="kktiktok.com") headers.Range="bytes=0-127";
-        if(host==="clips.twitch.tv") path=path.replace("/clip/","/");
-        const response=await fetch("https://"+host+path,{headers});
-        if(host==="kktiktok.com") {
-            const dest=new URL(response.headers.get("location")||response.url);
-            return dest.protocol==="https:" && /\.tiktokcdn(?:-us)?\.com$/.test(dest.hostname) &&
-                (response.status===302 || (response.ok && /^video\//.test(response.headers.get("content-type")||"")));
-        }
-        if(!response.ok || new URL(response.url).hostname!==host) return false;
-        const html=(await response.text()).toLowerCase();
-        return html.includes(tag) && html.includes(marker);
-    } catch {return false;}
-}
-async function refresh(){
-    const checks=new Map();
-    function check(host,path,marker,tag){
-        if(!checks.has(host)) checks.set(host,healthy(host,path,marker,tag));
-        return checks.get(host);
-    }
-    await Promise.all(providers.map(async ([primary,backup,path,marker,tag])=>{
-        const target=await check(primary,path,marker,tag)?primary:await check(backup,path,marker,tag)?backup:"";
-        routes.set(primary,target);
-        console.log("Preview check "+primary+" -> "+(target||"original URL"));
-    }));
-}
-function fixMessage(message) {
-    if (typeof message.content !== "string") return;
-    const rules = settings.store.hosts.split(",").map(pair=>{
-        const [inputHost,outputHost=""]=pair.split("=");
-        const host=outputHost.trim().toLowerCase();
-        return {inputHost,outputHost:routes.get(host) ?? host};
+    return special(url, site) || original;
+  }
+  function replaceSocialHosts(content, rules) {
+    return content.replace(/(`+)[\s\S]*?\1|<https?:\/\/[^<>\s]+>|https?:\/\/[^\s<>\x60]+/gi, (match) => {
+      if (!/^https?:/i.test(match)) return match;
+      const core = match.replace(/[.,:;"\x27>)|\]!?*]+$/g, "");
+      return rewrite(core, rules) + match.slice(core.length);
     });
-    for(const rule of rules.slice()){
-        if(DEFAULT_REPLACEMENTS.some(r=>r.inputHost===rule.inputHost.trim()))
-            rules.push({...rule,inputHost:"www."+rule.inputHost.trim()});
+  }
+
+  // Only route recognized post formats. Never resolve user links during composition.
+  function special(url, site) {
+    const host = url.hostname.toLowerCase().replace(/^www\./, "");
+    const path = url.pathname,
+      suffix = url.search + url.hash;
+    if (url.port) return;
+    function via(primary, p = path, backupPath = p) {
+      const dest = routes.get(primary) ?? primary;
+      if (!dest) return;
+      return "https://" + dest + (dest === primary ? p : backupPath) + suffix;
     }
-    message.content = replaceSocialHosts(message.content,rules);
-}
-equicord.definePlugin({
-    name:"FixupSocialEmbeds",description:"Rewrite social links before sending or editing.",
-    authors:[{name:"patchstep",id:"0"}],settings,
-    stop(){ clearInterval(timer); },
-    start(){
-        routes.clear();
-        const samples=[
-  [
-    "www.pixiv.net/en/artworks/124748386",
-    "www.phixiv.net/artworks/124748386"
-  ],
-  [
-    "mastodon.social/@abc/123",
-    "fxmas.to/mastodon.social/@abc/123"
-  ],
-  [
-    "www.tiktok.com/@abc/video/123",
-    "tnktok.com/@abc/video/123"
-  ],
-  [
-    "www.facebook.com/reel/123",
-    "facebed.com/reel/123"
-  ],
-  [
-    "threads.net/@abc/post/Abc",
-    "fixthreads.seria.moe/@abc/post/Abc"
-  ],
-  [
-    "twitch.tv/abc/clip/SomeClipName",
-    "fxtwitch.seria.moe/clip/SomeClipName"
-  ],
-  [
-    "www.bilibili.com/video/BV1SMaJ6nETt",
-    "fxbilibili.seria.moe/video/BV1SMaJ6nETt"
-  ],
-  [
-    "youtube.com/shorts/8OD-2bQVimk?t=3",
-    "www.youtube.com/watch?v=8OD-2bQVimk&t=3"
-  ],
-  [
-    "uk.pinterest.com/pin/123/",
-    "www.pinterest.com/pin/123/"
-  ]
-];
-        const passed=samples.filter(([input,expected])=>replaceSocialHosts("https://"+input,[])==="https://"+expected).length;
-        console.log("Extended URL self-test "+passed+"/"+samples.length);
-        void refresh();
-        timer=setInterval(refresh, 30*60*1000);
-        const ok=DEFAULT_REPLACEMENTS.every(r=>replaceSocialHosts("https://"+r.inputHost+"/test?q=1#f",DEFAULT_REPLACEMENTS)==="https://"+r.outputHost+"/test?q=1#f");
-        console.log("FixupSocialEmbeds URL self-test "+(ok?"passed":"failed"));
+    if (site === "YouTube" && /^\/clip\/[\w-]+\/?$/.test(path)) return "https://www.youtube.com" + path + suffix;
+    if (site === "Facebook" && /^\/watch\/?$/.test(path) && /[?&]v=\d+(?:&|$)/.test(url.search))
+      return via("facebed.com");
+    if (site === "TikTok" && /^\/@[\w.-]+\/photo\/\d+\/?$/.test(path))
+      return routes.has("tnktok.com") && routes.get("tnktok.com") !== "tnktok.com"
+        ? "https://embeds.now/tiktok.com" + path + suffix
+        : "https://tnktok.com" + path + suffix;
+    if (site === "Snapchat" && /^\/spotlight\/[\w-]{15,}\/?$/.test(path)) return via("snapchatez.com");
+    if (site === "Imgur" && /^\/gallery\/[\w-]+\/?$/.test(path)) return via("imgurez.com");
+    if (site === "Tumblr") {
+      if (host === "tumblr.com" && /^\/[\w-]+\/\d+/.test(path)) return via("tpmblr.com");
+      if (host !== "tumblr.com" && /^\/post\/\d+/.test(path))
+        return via("tpmblr.com", "/" + host.split(".")[0] + path.slice(5));
+    }
+    if (site === "DeviantArt" && /^\/[\w-]+\/art\/[\w-]+-\d+\/?$/.test(path)) return via("fixdeviantart.com");
+    if (site === "Newgrounds" && /^\/(?:art\/view\/[\w-]+\/[\w-]+|portal\/view\/\d+)\/?$/.test(path))
+      return via("newgroundsez.com");
+    if (site === "Spotify" && /^\/(?:track|album|playlist)\/[A-Za-z0-9]{22}\/?$/.test(path)) {
+      if (path.startsWith("/track/")) return via("fxspotify.com");
+      return via("open.fixspotify.com");
+    }
+    if (site === "RedNote" && /^\/o\/[\w-]+\/?$/.test(path)) return via("fxrednote.seria.moe");
+    if (site === "Weibo" && /^\/\d+\/[A-Za-z0-9]+\/?$/.test(path)) return via("weiboez.com");
+    if (
+      site === "LinkedIn" &&
+      /^\/(?:posts\/[^/]+|feed\/update\/urn:li:(?:ugcPost|activity|share):\d+)\/?$/.test(path)
+    )
+      return via("embeds.now", "/linkedin.com" + path);
+    if (site === "HoYoLAB" && /^\/article\/\d+\/?$/.test(path)) return via("hoyo.studiobutter.io.vn");
+
+    let m;
+    if (
+      ["youtube.com", "m.youtube.com"].includes(host) &&
+      (m = path.match(/^\/(?:shorts|live)\/([\w-]{11})\/?$/))
+    ) {
+      const extra = url.search
+        .slice(1)
+        .split("&")
+        .filter((x) => x && !/^v=/i.test(x));
+      return "https://www.youtube.com/watch?v=" + m[1] + (extra.length ? "&" + extra.join("&") : "") + url.hash;
+    }
+    if (host === "pixiv.net" && (m = path.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(artworks\/\d+)\/?$/i)))
+      return via("www.phixiv.net", "/" + m[1]);
+    if (host === "mastodon.social" && /^\/@[\w.-]+\/\d+\/?$/.test(path))
+      return via("fxmas.to", "/mastodon.social" + path);
+    if (["tiktok.com", "m.tiktok.com"].includes(host) && /^\/@[\w.-]+\/video\/\d+\/?$/.test(path))
+      return via("tnktok.com");
+    if (["vm.tiktok.com", "vt.tiktok.com"].includes(host) && /^\/[\w-]+\/?$/.test(path)) {
+      const dest = routes.get("tnktok.com") ?? "tnktok.com";
+      if (dest) return "https://" + host.slice(0, 3) + dest + path + suffix;
+    }
+    if (["facebook.com", "m.facebook.com"].includes(host) && /^\/reel\/\d+\/?$/.test(path))
+      return via("facebed.com");
+    if (["threads.net", "threads.com"].includes(host) && /^\/@[\w.-]+\/post\/[\w-]+\/?$/.test(path))
+      return via("fixthreads.seria.moe");
+    if (
+      (host === "clips.twitch.tv" && (m = path.match(/^\/([\w-]{8,})\/?$/))) ||
+      (["twitch.tv", "m.twitch.tv"].includes(host) && (m = path.match(/^\/\w+\/clip\/([\w-]{8,})\/?$/)))
+    )
+      return via("fxtwitch.seria.moe", "/clip/" + m[1], "/" + m[1]);
+    if (["bilibili.com", "m.bilibili.com"].includes(host) && /^\/video\/BV[a-zA-Z0-9]{10}\/?$/.test(path))
+      return via("fxbilibili.seria.moe");
+    if (site === "Pinterest" && /^\/pin\/(?:[\w-]+--)?\d+\/?$/.test(path))
+      return "https://www.pinterest.com" + path + suffix;
+  }
+
+  // Fixed public examples only. Each row has a primary, fallback, path, marker and optional tag.
+  const providers = [
+    ["fixupx.com", "fxtwitter.com", "/jack/status/20", "just setting up my twttr"],
+    ["fxtwitter.com", "fixupx.com", "/jack/status/20", "just setting up my twttr"],
+    ["hhinstagram.com", "eeinstagram.com", "/p/BsOGulcndj-/", "world_record_egg"],
+    [
+      "vxreddit.com",
+      "old.reddit.com",
+      "/r/pics/comments/92dd8/test_post_please_ignore/",
+      "test post please ignore",
+    ],
+    ["fxbsky.app", "bskye.app", "/profile/pfrazee.com/post/3lech75aa7k2f", "kit pics"],
+  ];
+  const routes = new Map();
+  let timer;
+  providers.push(
+    ...[
+      ["www.phixiv.net", "www.ppxiv.net", "/artworks/124748386", "mika pikazo", "og:image"],
+      ["fxmas.to", "", "/mastodon.social/@wonderofscience/110723800573904226", "wonder of science", "og:video"],
+      ["tnktok.com", "kktiktok.com", "/@willsmith/video/7032216839878905134", "willsmith", "og:video"],
+      ["facebed.com", "www.facebed.com", "/reel/578721235067082", "double", "og:video"],
+      ["fixthreads.seria.moe", "fzthreads.com", "/@zuck/post/DTa3-B1EbTp", "@zuck", "og:image"],
+      [
+        "fxtwitch.seria.moe",
+        "clips.twitch.tv",
+        "/clip/ColdbloodedPowerfulDurianPupper-zS2syJ91CNRIqC4v",
+        "forsen",
+        "og:video",
+      ],
+      ["fxbilibili.seria.moe", "vxbilibili.com", "/video/BV1SMaJ6nETt", "mate 90", "og:video"],
+    ],
+  );
+
+  providers.push(
+    ...[
+      ["tpmblr.com", "txtumblr.com", "/mikf123/172687798174", "mikf123", "og:image"],
+      [
+        "fixdeviantart.com",
+        "",
+        "/eneakelo/art/Minimalist-Mountain-Landscape-1178589527",
+        "minimalist mountain landscape",
+        "og:image",
+      ],
+      ["fxspotify.com", "open.fixspotify.com", "/track/4cOdK2wGLETKBW3PvgPWqT", "rick astley", "og:title"],
+      ["open.fixspotify.com", "", "/album/1ATL5GLyefJaxhQzSPVrLX", "scorpion", "og:image"],
+      ["fxrednote.seria.moe", "", "/o/UYLfsAOonh", "chen", "og:image"],
+      [
+        "embeds.now",
+        "",
+        "/linkedin.com/feed/update/urn:li:ugcPost:7523059704806273027/",
+        "amer kayyal",
+        "og:video",
+      ],
+      ["hoyo.studiobutter.io.vn", "", "/article/47787792", "maintenance preview", "og:image"],
+    ],
+  );
+  async function healthy(host, path, marker, tag = "og:") {
+    if (!host) return false;
+    try {
+      const headers = { "User-Agent": "Discordbot/2.0 (+https://discordapp.com)" };
+      if (host === "kktiktok.com") headers.Range = "bytes=0-127";
+      if (host === "clips.twitch.tv") path = path.replace("/clip/", "/");
+      const response = await fetch("https://" + host + path, { headers });
+      if (host === "kktiktok.com") {
+        const dest = new URL(response.headers.get("location") || response.url);
+        return (
+          dest.protocol === "https:" &&
+          /\.tiktokcdn(?:-us)?\.com$/.test(dest.hostname) &&
+          (response.status === 302 || (response.ok && /^video\//.test(response.headers.get("content-type") || "")))
+        );
+      }
+      if (!response.ok || new URL(response.url).hostname !== host) return false;
+      const html = (await response.text()).toLowerCase();
+      return html.includes(tag) && html.includes(marker);
+    } catch {
+      return false;
+    }
+  }
+  const owners = {
+    "fixupx.com": "X",
+    "fxtwitter.com": "Twitter",
+    "hhinstagram.com": "Instagram",
+    "vxreddit.com": "Reddit",
+    "fxbsky.app": "Bluesky",
+    "www.phixiv.net": "Pixiv",
+    "fxmas.to": "Mastodon",
+    "tnktok.com": "TikTok",
+    "facebed.com": "Facebook",
+    "fixthreads.seria.moe": "Threads",
+    "fxtwitch.seria.moe": "Twitch",
+    "fxbilibili.seria.moe": "Bilibili",
+    "tpmblr.com": "Tumblr",
+    "fixdeviantart.com": "DeviantArt",
+    "fxspotify.com": "Spotify",
+    "open.fixspotify.com": "Spotify",
+    "fxrednote.seria.moe": "RedNote",
+    "embeds.now": "LinkedIn",
+    "hoyo.studiobutter.io.vn": "HoYoLAB",
+  };
+  async function refresh() {
+    const checks = new Map();
+    function check(host, path, marker, tag) {
+      const key = host + path;
+      if (!checks.has(key)) checks.set(key, healthy(host, path, marker, tag));
+      return checks.get(key);
+    }
+    for (let offset = 0; offset < providers.length; offset += 5)
+      await Promise.all(
+        providers.slice(offset, offset + 5).map(async ([primary, backup, path, marker, tag]) => {
+          if (settings.store[owners[primary]] === false) {
+            routes.delete(primary);
+            return;
+          }
+          const target = (await check(primary, path, marker, tag))
+            ? primary
+            : (await check(backup, path, marker, tag))
+              ? backup
+              : "";
+          routes.set(primary, target);
+          console.log("Preview check " + primary + " -> " + (target || "original URL"));
+        }),
+      );
+  }
+  function fixMessage(message) {
+    if (typeof message.content !== "string") return;
+    const rules = settings.store.hosts.split(",").map((pair) => {
+      let [inputHost, outputHost = ""] = pair.split("=");
+      inputHost = inputHost.trim().toLowerCase();
+      const host = outputHost.trim().toLowerCase();
+      return { inputHost, outputHost: routes.get(host) ?? host };
+    });
+    for (const rule of rules.slice()) {
+      if (DEFAULT_REPLACEMENTS.some((r) => r.inputHost === rule.inputHost.trim()))
+        rules.push({ ...rule, inputHost: "www." + rule.inputHost.trim() });
+    }
+    message.content = replaceSocialHosts(message.content, rules);
+  }
+  equicord.definePlugin({
+    name: "FixupSocialEmbeds",
+    description: "Rewrite social links before sending or editing.",
+    authors: [{ name: "patchstep", id: "0" }],
+    settings,
+    stop() {
+      clearInterval(timer);
+    },
+    start() {
+      routes.clear();
+      const samples = [
+        ["www.pixiv.net/en/artworks/124748386", "www.phixiv.net/artworks/124748386"],
+        ["mastodon.social/@abc/123", "fxmas.to/mastodon.social/@abc/123"],
+        ["www.tiktok.com/@abc/video/123", "tnktok.com/@abc/video/123"],
+        ["www.facebook.com/reel/123", "facebed.com/reel/123"],
+        ["threads.net/@abc/post/Abc", "fixthreads.seria.moe/@abc/post/Abc"],
+        ["twitch.tv/abc/clip/SomeClipName", "fxtwitch.seria.moe/clip/SomeClipName"],
+        ["www.bilibili.com/video/BV1SMaJ6nETt", "fxbilibili.seria.moe/video/BV1SMaJ6nETt"],
+        ["youtube.com/shorts/8OD-2bQVimk?t=3", "www.youtube.com/watch?v=8OD-2bQVimk&t=3"],
+        ["uk.pinterest.com/pin/123/", "www.pinterest.com/pin/123/"],
+      ];
+      const passed = samples.filter(
+        ([input, expected]) =>
+          special(
+            new URL("https://" + input),
+            siteFor(new URL("https://" + input).hostname.replace(/^www\./, "")),
+          ) ===
+          "https://" + expected,
+      ).length;
+      console.log("Extended URL self-test " + passed + "/" + samples.length);
+      void refresh();
+      timer = setInterval(refresh, 30 * 60 * 1000);
+      const ok = DEFAULT_REPLACEMENTS.filter((r) => settings.store[siteFor(r.inputHost)] !== false).every(
+        (r) =>
+          replaceSocialHosts("https://" + r.inputHost + "/test?q=1#f", DEFAULT_REPLACEMENTS) ===
+          "https://" + r.outputHost + "/test?q=1#f",
+      );
+      console.log("FixupSocialEmbeds URL self-test " + (ok ? "passed" : "failed"));
     },
     onBeforeMessageSend(_channelId, message) {
-        fixMessage(message);
+      fixMessage(message);
     },
 
     onBeforeMessageEdit(_channelId, _messageId, message) {
-        fixMessage(message);
-    }
-});
-
+      fixMessage(message);
+    },
+  });
 })();
-

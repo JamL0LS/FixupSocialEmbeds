@@ -1,0 +1,62 @@
+const assert = require("node:assert/strict");
+let plugin,
+  count = 0;
+global.equicord = {
+  OptionType: { STRING: "string", BOOLEAN: "boolean" },
+  definePluginSettings: (defs) => ({
+    store: Object.fromEntries(Object.entries(defs).map(([k, v]) => [k, v.default])),
+  }),
+  definePlugin: (p) => (plugin = p),
+};
+require("./fixupSocialEmbeds.js");
+const settings = plugin.settings.store;
+function check(input, expected = input) {
+  for (const run of [(m) => plugin.onBeforeMessageSend("", m), (m) => plugin.onBeforeMessageEdit("", "", m)]) {
+    const m = { content: input };
+    run(m);
+    assert.equal(m.content, expected);
+    count++;
+  }
+}
+const rows = [
+  ["Snapchat", "www.snapchat.com/spotlight/W7_abcdefghijklmn", "snapchatez.com/spotlight/W7_abcdefghijklmn"],
+  ["Imgur", "imgur.com/gallery/title-123", "imgurez.com/gallery/title-123"],
+  ["Tumblr", "abc.tumblr.com/post/123/test", "tpmblr.com/abc/123/test"],
+  ["DeviantArt", "www.deviantart.com/artist/art/Title-123", "fixdeviantart.com/artist/art/Title-123"],
+  ["Newgrounds", "www.newgrounds.com/portal/view/123", "newgroundsez.com/portal/view/123"],
+  ["SoundCloud", "soundcloud.com/user/track", "soundcloud.com/user/track"],
+  ["Spotify", "open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT", "fxspotify.com/track/4cOdK2wGLETKBW3PvgPWqT"],
+  ["Spotify", "open.spotify.com/album/1ATL5GLyefJaxhQzSPVrLX", "open.fixspotify.com/album/1ATL5GLyefJaxhQzSPVrLX"],
+  ["RedNote", "xhslink.com/o/UYLfsAOonh", "fxrednote.seria.moe/o/UYLfsAOonh"],
+  ["Weibo", "weibo.com/123/abcd", "weiboez.com/123/abcd"],
+  ["LinkedIn", "www.linkedin.com/posts/example", "embeds.now/linkedin.com/posts/example"],
+  ["HoYoLAB", "www.hoyolab.com/article/123", "hoyo.studiobutter.io.vn/article/123"],
+  ["Bandcamp", "artist.bandcamp.com/album/abc", "artist.bandcamp.com/album/abc"],
+  ["Facebook", "facebook.com/watch/?v=123", "facebed.com/watch/?v=123"],
+  ["TikTok", "www.tiktok.com/@test/photo/123", "tnktok.com/@test/photo/123"],
+  ["YouTube", "m.youtube.com/clip/Ugkx123456789", "www.youtube.com/clip/Ugkx123456789"],
+  ["YouTube", "youtube.com/live/abcdefghijk", "www.youtube.com/watch?v=abcdefghijk"],
+  ["Instagram", "instagram.com/reel/id", "hhinstagram.com/reel/id"],
+  ["X", "www.x.com/test/status/1", "fixupx.com/test/status/1"],
+];
+for (const [site, source, target] of rows) {
+  const input = "https://" + source + (source.includes("?") ? "&" : "?") + "utm_source=share#ref";
+  check(input, "https://" + target + "#ref");
+  check("<" + input + ">");
+  settings[site] = false;
+  check(input);
+  settings[site] = true;
+}
+check("https://instagram.com/stories/test/123");
+settings.instagramStories = true;
+check("https://instagram.com/stories/test/123", "https://oginstagram.com/stories/test/123");
+check("https://instagram.com/stories/highlights/123");
+check("https://x.com/a?sig=secret&utm_source=abc");
+check("https://example.org/x?utm_medium=abc");
+check("https://x.com/a?utm_campaign=x&lang=en#id", "https://fixupx.com/a?lang=en#id");
+check("https://youtu.be/abcdefghijk?si=a&t=42", "https://youtu.be/abcdefghijk?t=42");
+check("<https://x.com/a> https://x.com/b", "<https://x.com/a> https://fixupx.com/b");
+check(String.fromCharCode(96) + "https://x.com/a" + String.fromCharCode(96));
+settings.stripTracking = false;
+check("https://x.com/a?utm_source=s", "https://fixupx.com/a?utm_source=s");
+console.log(count + " assertions passed");
