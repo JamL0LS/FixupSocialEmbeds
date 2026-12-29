@@ -42,27 +42,27 @@ Tracking cleanup is on by default. It removes common campaign tags such as utm_s
 | Plain YouTube Shorts | mbedfx.app | Standard watch link |
 | Plain YouTube watch links and youtu.be (opt-in) | mbedfx.app | Native |
 | YouTube Live and Shorts with playback options | Standard watch link | Native |
-| Pinterest pins, including regional domains | mbedfx.app | www.pinterest.com |
-| pin.it shares (opt-in) | mbedfx.app | Original URL |
+| Pinterest pins, including regional domains | mbedfx.app | EmbedEZ, then www.pinterest.com |
+| pin.it shares (opt-in) | mbedfx.app | EmbedEZ, then original URL |
 | Snapchat Spotlight | snapchatez.com | Original URL if manually bypassed |
 | Imgur galleries | mbedfx.app for recognized IDs | imgurez.com |
 | Tumblr posts | tpmblr.com | txtumblr.com |
-| DeviantArt artwork | fixdeviantart.com | Original URL |
+| DeviantArt artwork | fixdeviantart.com | EmbedEZ |
 | Newgrounds art and portal views | newgroundsez.com | No game playback guarantee |
 | SoundCloud | Native preview | Tracking cleanup only |
 | Spotify tracks | fxspotify.com | open.fixspotify.com |
 | Spotify albums and playlists | embeds.now | open.fixspotify.com |
-| spotify.link share codes | embeds.now | Original URL |
-| RedNote short links (xhslink.com/o/) | fxrednote.seria.moe | Original URL |
-| Weibo numeric account/post URLs | weiboez.com | Manual bypass |
+| spotify.link share codes | embeds.now | fixspotify.link |
+| RedNote short links (xhslink.com/o/) | fxrednote.seria.moe | EmbedEZ |
+| Weibo account/post and m.weibo.cn/status links | fix.vg | weiboez.com |
 | LinkedIn lnkd.in/p/ links | embeds.now | Original URL |
-| LinkedIn posts and feed updates | embeds.now | Original URL |
+| LinkedIn posts and feed updates | embeds.now | fix.vg for /feed/update/urn:li:ugcPost: only |
 | HoYoLAB articles | hoyo.studiobutter.io.vn | Original URL |
 | MakerWorld models | embeds.now | Original URL |
 | GoComics dated comic pages | fxgocomics.com | Original URL |
 | PTT public board articles | fxptt.seria.moe | Original URL |
 | Lemmy posts on lemmy.world | mbedfx.app | Original URL |
-| Misskey notes on misskey.io | mbedfx.app | Original URL |
+| Misskey notes on misskey.io | mbedfx.app | EmbedEZ |
 | PeerTube watch links on framatube.org | mbedfx.app | Original URL |
 | Streamable public video codes | mbedfx.app | Original URL |
 | iFunny picture pages | ifunnyez.co | Manual bypass |
@@ -86,12 +86,19 @@ Direct TikTok photos produced a multi-image gallery and a direct video returned 
 
 Backup checks run only when the corresponding provider check fails. The plugin uses public samples, not per-message lookups. A failure on an individual link does not trigger a retry. After changing an optional setting, allow the next check cycle or restart the plugin.
 
+### Independent backup checks
+
+- [EmbedEZ](https://embedez.com/) handles clean DeviantArt, Misskey, RedNote and Pinterest links if their usual service fails. The rewritten URL contains the encoded public post address and can open a download page. The plugin skips this fallback if a query or fragment remains after tracking cleanup. One pin.it video worked and two shares failed. A second RedNote sample failed on multiple services. Individual posts can still be unavailable.
+- [FixSpotify](https://github.com/evastarlight/fixspotify) resolved a spotify.link share to the matching playlist and cover image. The check validates the destination host, playlist ID and card. This sample does not establish coverage for every track or album share.
+- [fix.vg](https://fix.vg/) returned a playable LinkedIn ugcPost feed video. Direct post slugs and lnkd.in shares failed, so they retain their current route. Weibo desktop and mobile links have independent image and video checks. A desktop gallery returned nine items. Until both checks for a format pass, links of that format use weiboez.com, which can open a download page.
+- No independent alternative passed for every remaining site. For example, TubeFix returned an empty PeerTube video field, FixNewgrounds returned HTTP 530, and the tested Dailymotion and dai.ly alternatives failed. Existing routes remain in place.
+
 ### Additional providers
 
 - [mbedfx](https://github.com/shamu4life/mbedfx) handles the listed public instances only. Lemmy, Misskey and Streamable use alternate attachment metadata. Some previews include translated text. PeerTube supports /w/ links on framatube.org. Other independent servers, private pages and unrecognized URL formats are left alone.
 - [FxGoComics](https://github.com/shayypy/fxgocomics) supports dated comic pages. [fxptt](https://github.com/seriaati/fxptt) builds article galleries from public images. Some source images can expire independently of the post.
 - Dailymotion and [AliExpress](https://github.com/Alfredooe/fixaliexpress) are off by default. Turn them on individually in plugin settings to try them. A public Dailymotion sample returned playable video, but another active one failed. Two product cards included the correct title and image, while another showed a generic placeholder. Enabling these options shares rewritten links with the selected preview provider when fetched.
-- The eight routes from GoComics through AliExpress with background checks fall back to the original destination when a sample fails. Checks use fixed public URLs. The iFunny picture route uses the same manually tested EmbedEZ redirect approach as Imgur. It can open a download page.
+- The routes from GoComics through AliExpress with background checks fall back to the original destination if no provider passes. Checks use fixed public URLs. The iFunny picture route uses the same manually tested EmbedEZ redirect approach as Imgur. It can open a download page.
 
 ### Additional formats and limitations
 
@@ -100,14 +107,14 @@ Backup checks run only when the corresponding provider check fails. The plugin u
 - YouTube Clips keep their clip ID on www.youtube.com. Live URLs become watch links. Single Imgur images stay native.
 - TikTok photo posts stay galleries and videos stay videos. Direct photo and video links have separate checks. Each short-link prefix (vm and vt) requires both a multi-image gallery and video metadata from the same provider. Short codes do not reveal post type, so only explicit /video/ URLs can use the final kktiktok.com fallback. If no compatible service passes, the original destination is preserved. Image count and playback depend on Discord and the provider.
 - Instagram Stories stay native by default. Enable the experimental Story option for public username and numeric story ID links via oginstagram.com. The plugin cannot detect private posts or recover expired content. Actual Story playback was not verified.
-- Snapchat, Newgrounds, iFunny, the Imgur fallback and Weibo use EmbedEZ redirects. These routes were checked manually and have no background failover. The provider may open a download page when clicked. Disable individual sites to avoid those redirects.
+- Snapchat, Newgrounds, iFunny and the Imgur fallback use EmbedEZ redirects. These routes were checked manually and have no background failover. The provider may open a download page when clicked. Disable individual sites to avoid those redirects.
 - Some services share infrastructure. Facebook Watch and the fallback for Spotify playlists share checks with other formats. A healthy example cannot guarantee every format.
 
 The Hosts setting edits the original five hostname rules. Additional formats are handled in code. Unsupported paths on the original five hosts can also be rewritten. Previews depend on public access, provider availability and Discord settings.
 
 ## Privacy and limitations
 
-On startup and every 30 minutes the plugin checks up to 49 primary routes (51 requests including both media types for each TikTok short-link prefix) in small batches using fixed public examples, contacting third-party providers from your device. The plugin also monitors standard providers for fallback. Checks use a Discord preview user agent and never submit your drafts. A failed check can leave a link unchanged until the next check. A successful check cannot guarantee playback for every post.
+On startup and every 30 minutes the plugin checks up to 51 primary routes (55 requests including both Weibo media types and both media types for each TikTok short-link prefix) in small batches using fixed public examples, contacting third-party providers from your device. The plugin also monitors standard providers for fallback. Checks use a Discord preview user agent and never submit your drafts. A failed check can leave a link unchanged until the next check. A successful check cannot guarantee playback for every post.
 
 Rewritten links are visible to recipients. Preview services can receive the path and query parameters when links are fetched. Avoid sharing private or signed URLs. Only install scripts you trust because dev builds execute JavaScript from the plugins directory.
 

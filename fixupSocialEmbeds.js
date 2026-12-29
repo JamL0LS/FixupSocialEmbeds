@@ -44,7 +44,7 @@
     SoundCloud: ["soundcloud.com"],
     Spotify: ["open.spotify.com", "spotify.link"],
     RedNote: ["xhslink.com"],
-    Weibo: ["weibo.com"],
+    Weibo: ["weibo.com", "m.weibo.cn"],
     LinkedIn: ["linkedin.com", "lnkd.in"],
     HoYoLAB: ["hoyolab.com"],
     Bandcamp: ["bandcamp.com"],
@@ -173,6 +173,11 @@
       const ok = await healthy("embeds.now", "/" + domain + sample, marker, feature);
       if (run !== generation) return;
       available.set(entry, ok);
+      if (domain === "spotify.link") {
+        const fallback = !ok && (await spotifyShareHealthy());
+        if (run !== generation) return;
+        available.set("spotifyShare", fallback);
+      }
       console.log(
         "Enhanced " +
           domain +
@@ -332,6 +337,141 @@
     }
   }
 
+  // Share only a canonical public path with EmbedEZ. Keep extra parameters out of the nested URL.
+  function ezLink(source) {
+    return "https://embedez.com/download?q=" + encodeURIComponent("https://" + source);
+  }
+  const secondary = [
+    [
+      "DeviantArt",
+      "fixdeviantart.com",
+      "www.deviantart.com",
+      /^\/[\w-]+\/art\/[\w-]+-\d+\/?$/,
+      "/eneakelo/art/Minimalist-Mountain-Landscape-1178589527",
+      "og:image",
+    ],
+    ["RedNote", "fxrednote.seria.moe", "xhslink.com", /^\/o\/[\w-]+\/?$/, "/o/UYLfsAOonh", "og:image"],
+    [
+      "Misskey",
+      "Misskey",
+      "misskey.io",
+      /^\/notes\/[a-z0-9]{8,32}\/?$/i,
+      "/notes/ap7sliijot1f03nr",
+      "og:image",
+    ],
+    [
+      "Pinterest",
+      "pin",
+      "www.pinterest.com",
+      /^\/pin\/(?:[\w-]+--)?\d{5,22}\/?$/,
+      "/pin/1060738518503398158/",
+      "og:image",
+    ],
+    ["Pinterest", "pinShort", "pin.it", /^\/[a-zA-Z0-9]{7,10}\/?$/, "/WD7abRnqf", "og:video"],
+  ];
+  async function spotifyShareHealthy() {
+    const path = "/playlist/29X5jraZJzOuSNF45dhca5";
+    try {
+      const res = await fetch("https://fixspotify.link/zu1pVRAg6Db", {
+        headers: { "User-Agent": "Discordbot/2.0 (+https://discordapp.com)" },
+      });
+      const redirected = res.status === 302;
+      const target = new URL(redirected ? res.headers.get("location") : res.url);
+      if (target.origin !== "https://open.fixspotify.com" || target.pathname !== path) return false;
+      if (redirected) return healthy("open.fixspotify.com", path, "ninja songs", "discord:component-embed");
+      const html = res.ok && (await res.text()).toLowerCase();
+      return !!html && html.includes("ninja songs") && html.includes("discord:component-embed");
+    } catch {
+      return false;
+    }
+  }
+  async function refreshSecondary(run) {
+    for (const entry of secondary) {
+      if (run !== generation) return;
+      const [site, key, domain, , sample, tag] = entry;
+      const needed =
+        site === "Pinterest"
+          ? (key !== "pinShort" || settings.store.pinShort) &&
+            !mbedRoutes.some((r) => r[0] === site && r[2].test(sample) && available.get(r))
+          : routes.get(key) === "";
+      if (!needed || settings.store[site] === false) {
+        available.delete(entry);
+        continue;
+      }
+      const url = new URL(ezLink(domain + sample));
+      const ok = await healthy(url.hostname, url.pathname + url.search, (domain + sample).toLowerCase(), tag);
+      if (run !== generation) return;
+      available.set(entry, ok);
+    }
+    if (settings.store.LinkedIn !== false && routes.get("embeds.now") === "") {
+      const ok = await healthy(
+        "fix.vg",
+        "/linkedin.com/feed/update/urn:li:ugcPost:7523059704806273027/",
+        "amer kayyal",
+        "fix.vg/media/linkedin/",
+      );
+      if (run !== generation) return;
+      available.set("linkedinFeed", ok);
+    } else available.delete("linkedinFeed");
+    // Weibo has opaque IDs. Require both an image and a video from each spelling.
+    for (const [domain, prefix] of [
+      ["weibo.com", "/7405254778/"],
+      ["m.weibo.cn", "/status/"],
+    ]) {
+      if (run !== generation) return;
+      const ok =
+        settings.store.Weibo !== false &&
+        (await healthy(
+          "fix.vg",
+          "/" + domain + prefix + "PuFIHwypn",
+          "5173102157758765",
+          "fix.vg/media/weibo/image/",
+        )) &&
+        (await healthy("fix.vg", "/" + domain + prefix + "PuuM33YS9", "5172681390948981", "/video/0"));
+      if (run !== generation) return;
+      available.set(domain, ok);
+      if (settings.store.Weibo !== false)
+        console.log("Weibo " + domain + " -> " + (ok ? "fix.vg" : "weiboez.com"));
+    }
+  }
+  function secondaryLink(site, host, url) {
+    const path = url.pathname;
+    if (
+      site === "Weibo" &&
+      (host === "m.weibo.cn" ? /^\/status\/[A-Za-z0-9]+\/?$/ : /^\/\d+\/[A-Za-z0-9]+\/?$/).test(path)
+    )
+      return (
+        (available.get(host) ? "https://fix.vg/" + host : "https://weiboez.com") +
+        path +
+        url.search +
+        url.hash
+      );
+    if (
+      site === "Spotify" &&
+      host === "spotify.link" &&
+      available.get("spotifyShare") &&
+      /^\/[\w-]{6,32}\/?$/.test(path)
+    )
+      return "https://fixspotify.link" + path + url.search + url.hash;
+    if (
+      site === "LinkedIn" &&
+      host === "linkedin.com" &&
+      routes.get("embeds.now") === "" &&
+      available.get("linkedinFeed") &&
+      /^\/feed\/update\/urn:li:ugcPost:\d+\/?$/.test(path)
+    )
+      return "https://fix.vg/linkedin.com" + path + url.search + url.hash;
+    if (url.search || url.hash) return;
+    for (const entry of secondary) {
+      const [owner, key, domain, pattern] = entry;
+      if (owner !== site || !available.get(entry) || !pattern.test(path)) continue;
+      if (site === "Pinterest") {
+        if ((key === "pinShort") !== (host === "pin.it")) continue;
+      } else if (routes.get(key) !== "") continue;
+      return ezLink(domain + path);
+    }
+  }
+
   function rewrite(value, rules) {
     let url;
     try {
@@ -387,6 +527,10 @@
     if (improved) return improved;
     const alternate = mbedLink(site, host, url, rule);
     if (alternate) return alternate;
+    if (!rule) {
+      const backup = secondaryLink(site, host, url);
+      if (backup) return backup;
+    }
     if (rule) {
       if (!rule.outputHost) return original;
       url.hostname = rule.outputHost;
@@ -508,7 +652,7 @@
       return via("open.fixspotify.com");
     }
     if (site === "RedNote" && /^\/o\/[\w-]+\/?$/.test(path)) return via("fxrednote.seria.moe");
-    if (site === "Weibo" && /^\/\d+\/[A-Za-z0-9]+\/?$/.test(path)) return via("weiboez.com");
+
     if (
       host === "linkedin.com" &&
       /^\/(?:posts\/[^/]+|feed\/update\/urn:li:(?:ugcPost|activity|share):\d+)\/?$/.test(path)
@@ -772,7 +916,9 @@
       );
     if (run === generation)
       await Promise.all([
-        refreshExternal(run).then(() => refreshMbed(run)),
+        refreshExternal(run)
+          .then(() => refreshMbed(run))
+          .then(() => refreshSecondary(run)),
         refreshEnhanced(run).then(() => refreshMbed(run, true)),
       ]);
   }

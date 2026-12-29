@@ -462,8 +462,125 @@ async function mbedTests() {
   }
 }
 
+async function secondaryTests() {
+  const samples = [
+    [
+      "DeviantArt",
+      "www.deviantart.com/eneakelo/art/Minimalist-Mountain-Landscape-1178589527",
+      "encda",
+      "fixdeviantart.com/eneakelo/art/Minimalist-Mountain-Landscape-1178589527",
+    ],
+    ["RedNote", "xhslink.com/o/UYLfsAOonh", "encred", "fxrednote.seria.moe/o/UYLfsAOonh"],
+    ["Misskey", "misskey.io/notes/ap7sliijot1f03nr", "encmk", "mbedfx.app/misskey.io/notes/ap7sliijot1f03nr"],
+    [
+      "Pinterest",
+      "www.pinterest.com/pin/1060738518503398158/",
+      "encpin",
+      "mbedfx.app/pin/1060738518503398158/",
+    ],
+    ["Pinterest", "pin.it/WD7abRnqf", "encps", "mbedfx.app/pin.it/WD7abRnqf"],
+  ];
+  const other = [
+    [
+      "Spotify",
+      "spotify.link/zu1pVRAg6Db",
+      "fixspotify.link/zu1pVRAg6Db",
+      "embeds.now/spotify.link/zu1pVRAg6Db",
+    ],
+    [
+      "LinkedIn",
+      "linkedin.com/feed/update/urn:li:ugcPost:7523059704806273027/",
+      "fix.vg/linkedin.com/feed/update/urn:li:ugcPost:7523059704806273027/",
+      "embeds.now/linkedin.com/feed/update/urn:li:ugcPost:7523059704806273027/",
+    ],
+  ];
+  const ez = (src) => "embedez.com/download?q=" + encodeURIComponent("https://" + src);
+  const log = console.log;
+  let mode = "fallback",
+    tick;
+  settings.pinShort = true;
+  global.setInterval = (fn) => {
+    tick = fn;
+    return 1;
+  };
+  global.fetch = async (url) => {
+    const { hostname: h, pathname: p } = new URL(url);
+    const response = (body, key) => ({ url, ok: true, text: () => body });
+    if (
+      mode === "recovered" &&
+      (samples.some((row) => "https://" + row[3] === url) || other.some((row) => "https://" + row[3] === url))
+    )
+      return response(
+        "minimalist mountain landscape chen sumiyakimelon application/activity+json rl7_y 103160647708755022 og:video og:image amer kayyal discord:component-embed 29x5jrazjzousnf45dhca5 tracks",
+      );
+    if (mode === "error") return response("Could not load post");
+    const row = samples.find((r) => "https://" + ez(r[1]) === url);
+    if (row) return response(row[1] + (row[2] === "encps" ? " og:video" : " og:image"), row[2]);
+    if (h === "fix.vg" && p.startsWith("/linkedin.com/feed/"))
+      return response("amer kayyal fix.vg/media/linkedin/", "vgli");
+    if (h === "fix.vg" && /weibo/.test(p)) {
+      const mobile = p.startsWith("/m."),
+        video = p.endsWith("PuuM33YS9");
+      if (mode === "partial" && mobile && video) throw Error("offline");
+      return response(
+        video ? "5172681390948981 /video/0" : "5173102157758765 fix.vg/media/weibo/image/",
+        mobile ? (video ? "vgws" : "ws2") : video ? "vgwv" : "vgwb",
+      );
+    }
+    const target = "https://open.fixspotify.com/playlist/29X5jraZJzOuSNF45dhca5";
+    if (h === "fixspotify.link") {
+      if (mode === "partial") return { url, status: 302, headers: { get: () => target } };
+      return {
+        ...response("ninja songs discord:component-embed", "spot"),
+        url: mode === "badRedirect" ? target.replace("open.fixspotify.com", "other.example") : target,
+      };
+    }
+    if (url === target) return response("ninja songs discord:component-embed", "spot");
+    throw Error("offline");
+  };
+  try {
+    console.log = () => {};
+    plugin.start();
+    await new Promise((resolve) => setImmediate(resolve));
+    for (const phase of ["fallback", "partial", "badRedirect", "error", "recovered"]) {
+      mode = phase;
+      await tick();
+      for (const [site, src, backup, primary] of [
+        ...samples.map(([a, b, , d]) => [a, b, ez(b), d]),
+        ...other,
+      ]) {
+        const input = "https://" + src;
+        const failed = phase === "error" || (site === "Spotify" && phase === "badRedirect");
+        check(input, "https://" + (phase === "recovered" ? primary : failed ? src : backup));
+        check("<" + input + ">");
+        settings[site] = false;
+        check(input);
+        settings[site] = true;
+      }
+      for (const host of ["weibo.com", "m.weibo.cn"]) {
+        const path = host === "weibo.com" ? "/7405254778/PuuM33YS9" : "/status/PuuM33YS9";
+        const fallback = mode === "error" || (mode === "partial" && host === "m.weibo.cn");
+        check("https://" + host + path, "https://" + (fallback ? "weiboez.com" : "fix.vg/" + host) + path);
+      }
+      if (phase === "fallback") {
+        check("https://lnkd.in/p/eXW-3-RF");
+        check("https://linkedin.com/posts/sample");
+        check("https://xhslink.com/o/UYLfsAOonh?other=123");
+        check("https://misskey.io/notes/ap7sliijot1f03nr#part");
+        check("https://m.weibo.cn/user/test");
+        settings.pinShort = false;
+        check("https://pin.it/WD7abRnqf");
+        settings.pinShort = true;
+      }
+    }
+  } finally {
+    console.log = log;
+  }
+}
+
 failover()
   .then(extraRoutes)
   .then(moreSites)
   .then(mbedTests)
+  .then(secondaryTests)
   .then(() => console.log(count + " assertions passed"));
