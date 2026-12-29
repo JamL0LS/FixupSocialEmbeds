@@ -26,7 +26,8 @@ Tracking cleanup is on by default. It removes common campaign tags such as utm_s
 | Bluesky | fxbsky.app | bskye.app |
 | Pixiv artworks | www.phixiv.net | www.ppxiv.net |
 | mastodon.social public post URLs | fxmas.to | Original URL |
-| TikTok videos and vm/vt links | tnktok.com | kktiktok.com |
+| TikTok direct video links | embeds.now | tnktok.com, then kktiktok.com |
+| TikTok photo posts and vm/vt short links | embeds.now | tnktok.com, then original link |
 | Facebook Reels and Watch | facebed.com | www.facebed.com, same service |
 | Threads posts | fixthreads.seria.moe | fzthreads.com |
 | Twitch clips | fxtwitch.seria.moe | clips.twitch.tv |
@@ -50,16 +51,16 @@ Tracking cleanup is on by default. It removes common campaign tags such as utm_s
 ### Additional formats and limitations
 
 - YouTube Clips keep their clip ID on www.youtube.com. Live and Shorts URLs become watch links. Regular videos retain their format.
-- TikTok photo posts use tnktok.com for multiple images. If its video check fails, photo links use embeds.now. These routes do not create an MP4 slideshow.
+- TikTok photo posts stay galleries and videos stay videos. Direct photo and video links have separate checks. Each short-link prefix (vm and vt) requires both a multi-image gallery and video metadata from the same provider. Short codes do not reveal post type, so only explicit /video/ URLs can use the final kktiktok.com fallback. If no compatible service passes, the original destination is preserved. Image count and playback depend on Discord and the provider.
 - Instagram Stories stay native by default. Enable the experimental Story option for public username and numeric story ID links via oginstagram.com. The plugin cannot detect private posts or recover expired content. Actual Story playback was not verified.
 - Snapchat, Imgur, Newgrounds and Weibo use EmbedEZ redirects. These routes were checked manually and have no background failover. The provider may open a download page when clicked. Disable individual sites to avoid those redirects.
-- Some services share infrastructure. Facebook Watch, TikTok photos and Spotify playlists have separate formats but share provider checks with other content. A healthy example cannot guarantee every format.
+- Some services share infrastructure. Facebook Watch and Spotify playlists have separate formats but share provider checks with other content. A healthy example cannot guarantee every format.
 
 The Hosts setting edits the original five hostname rules. Additional formats are handled in code. Unsupported paths on the original five hosts can also be rewritten. Previews depend on public access, provider availability and Discord settings.
 
 ## Privacy and limitations
 
-On startup and every 30 minutes the plugin checks up to 19 primary routes in small batches using fixed public examples, contacting third-party providers from your device. It checks backups when a primary fails. Checks use a Discord preview user agent and never submit your drafts. A failed check can leave a link unchanged until the next check. A successful check cannot guarantee playback for every post.
+On startup and every 30 minutes the plugin checks up to 22 primary routes (24 requests including both media types for each TikTok short-link prefix) in small batches using fixed public examples, contacting third-party providers from your device. It checks backups when a primary fails. Checks use a Discord preview user agent and never submit your drafts. A failed check can leave a link unchanged until the next check. A successful check cannot guarantee playback for every post.
 
 Rewritten links are visible to recipients. Preview services can receive the path and query parameters when links are fetched. Avoid sharing private or signed URLs. Only install scripts you trust because dev builds execute JavaScript from the plugins directory.
 

@@ -33,7 +33,7 @@ const rows = [
   ["HoYoLAB", "www.hoyolab.com/article/123", "hoyo.studiobutter.io.vn/article/123"],
   ["Bandcamp", "artist.bandcamp.com/album/abc", "artist.bandcamp.com/album/abc"],
   ["Facebook", "facebook.com/watch/?v=123", "facebed.com/watch/?v=123"],
-  ["TikTok", "www.tiktok.com/@test/photo/123", "tnktok.com/@test/photo/123"],
+  ["TikTok", "www.tiktok.com/@test/photo/123", "embeds.now/tiktok.com/@test/photo/123"],
   ["YouTube", "m.youtube.com/clip/Ugkx123456789", "www.youtube.com/clip/Ugkx123456789"],
   ["YouTube", "youtube.com/live/abcdefghijk", "www.youtube.com/watch?v=abcdefghijk"],
   ["Instagram", "instagram.com/reel/id", "hhinstagram.com/reel/id"],
@@ -59,4 +59,65 @@ check("<https://x.com/a> https://x.com/b", "<https://x.com/a> https://fixupx.com
 check(String.fromCharCode(96) + "https://x.com/a" + String.fromCharCode(96));
 settings.stripTracking = false;
 check("https://x.com/a?utm_source=s", "https://fixupx.com/a?utm_source=s");
-console.log(count + " assertions passed");
+// Simulate provider responses without network access or sending a message.
+async function failover() {
+  let tick,
+    mode = "primary";
+  const log = console.log;
+  global.setInterval = (fn) => {
+    tick = fn;
+    return 1;
+  };
+  global.fetch = async (url) => {
+    const h = new URL(url).hostname;
+    if (h === "kktiktok.com")
+      return {
+        url: "https://v16m.tiktokcdn-us.com/media",
+        ok: true,
+        status: 206,
+        headers: { get: (k) => (k === "content-type" ? (mode === "audio" ? "audio/mpeg" : "video/mp4") : null) },
+      };
+    if (!/tnktok\.com$|embeds\.now$/.test(h) || url.includes("linkedin")) throw Error("offline");
+    const primary = h.endsWith("embeds.now");
+    const photo = url.includes("/photo/") || url.includes("ZS4Pknr1x");
+    if (["last", "audio"].includes(mode) || (primary && mode === "backup")) throw Error("offline");
+    let html = photo
+      ? "7660087732982517006 " +
+        (primary
+          ? '<script id="discord:component-embed" type="application/json">{"component":{"components":[{"type":12,"items":[{},{}]}]}}</script>'
+          : 'og:image" og:image"')
+      : '7691524601595088136 og:video"';
+    if (mode === "badGallery" && primary && photo) html = '7660087732982517006 og:image"';
+    if (mode === "badVideo" && primary && !photo) html = "7691524601595088136";
+    return { url, ok: true, text: () => html };
+  };
+  console.log = () => {};
+  try {
+    plugin.start();
+    await new Promise((resolve) => setImmediate(resolve));
+    for (const phase of ["primary", "badGallery", "badVideo", "backup", "last", "audio", "primary"]) {
+      mode = phase;
+      await tick();
+      const down = mode === "last" || mode === "audio";
+      for (const prefix of ["vm", "vt"]) {
+        const input = "https://" + prefix + ".tiktok.com/Example/?a=1#tag";
+        check(input, down ? input : input.replace("tiktok.com", mode === "primary" ? "embeds.now" : "tnktok.com"));
+      }
+      for (const kind of ["video", "photo"]) {
+        const input = "https://www.tiktok.com/@example/" + kind + "/123";
+        const fail = mode === "backup" || mode === (kind === "video" ? "badVideo" : "badGallery");
+        const dest = down
+          ? mode === "last" && kind === "video"
+            ? "kktiktok.com"
+            : "www.tiktok.com"
+          : fail
+            ? "tnktok.com"
+            : "embeds.now/tiktok.com";
+        check(input, input.replace("www.tiktok.com", dest));
+      }
+    }
+  } finally {
+    console.log = log;
+  }
+}
+failover().then(() => console.log(count + " assertions passed"));

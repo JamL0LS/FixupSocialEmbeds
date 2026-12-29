@@ -156,10 +156,7 @@
     if (site === "YouTube" && /^\/clip\/[\w-]+\/?$/.test(path)) return "https://www.youtube.com" + path + suffix;
     if (site === "Facebook" && /^\/watch\/?$/.test(path) && /[?&]v=\d+(?:&|$)/.test(url.search))
       return via("facebed.com");
-    if (site === "TikTok" && /^\/@[\w.-]+\/photo\/\d+\/?$/.test(path))
-      return routes.has("tnktok.com") && routes.get("tnktok.com") !== "tnktok.com"
-        ? "https://embeds.now/tiktok.com" + path + suffix
-        : "https://tnktok.com" + path + suffix;
+    if (site === "TikTok") return tikTokLink(host, path, suffix);
     if (site === "Snapchat" && /^\/spotlight\/[\w-]{15,}\/?$/.test(path)) return via("snapchatez.com");
     if (site === "Imgur" && /^\/gallery\/[\w-]+\/?$/.test(path)) return via("imgurez.com");
     if (site === "Tumblr") {
@@ -198,12 +195,6 @@
       return via("www.phixiv.net", "/" + m[1]);
     if (host === "mastodon.social" && /^\/@[\w.-]+\/\d+\/?$/.test(path))
       return via("fxmas.to", "/mastodon.social" + path);
-    if (["tiktok.com", "m.tiktok.com"].includes(host) && /^\/@[\w.-]+\/video\/\d+\/?$/.test(path))
-      return via("tnktok.com");
-    if (["vm.tiktok.com", "vt.tiktok.com"].includes(host) && /^\/[\w-]+\/?$/.test(path)) {
-      const dest = routes.get("tnktok.com") ?? "tnktok.com";
-      if (dest) return "https://" + host.slice(0, 3) + dest + path + suffix;
-    }
     if (["facebook.com", "m.facebook.com"].includes(host) && /^\/reel\/\d+\/?$/.test(path))
       return via("facebed.com");
     if (["threads.net", "threads.com"].includes(host) && /^\/@[\w.-]+\/post\/[\w-]+\/?$/.test(path))
@@ -238,7 +229,6 @@
     ...[
       ["www.phixiv.net", "www.ppxiv.net", "/artworks/124748386", "mika pikazo", "og:image"],
       ["fxmas.to", "", "/mastodon.social/@wonderofscience/110723800573904226", "wonder of science", "og:video"],
-      ["tnktok.com", "kktiktok.com", "/@willsmith/video/7032216839878905134", "willsmith", "og:video"],
       ["facebed.com", "www.facebed.com", "/reel/578721235067082", "double", "og:video"],
       ["fixthreads.seria.moe", "fzthreads.com", "/@zuck/post/DTa3-B1EbTp", "@zuck", "og:image"],
       [
@@ -305,7 +295,7 @@
     "fxbsky.app": "Bluesky",
     "www.phixiv.net": "Pixiv",
     "fxmas.to": "Mastodon",
-    "tnktok.com": "TikTok",
+
     "facebed.com": "Facebook",
     "fixthreads.seria.moe": "Threads",
     "fxtwitch.seria.moe": "Twitch",
@@ -318,7 +308,87 @@
     "embeds.now": "LinkedIn",
     "hoyo.studiobutter.io.vn": "HoYoLAB",
   };
+  // A short code does not tell us whether the post is a photo or video.
+  // Probe public examples only. Never send a user's URL to a resolver.
+  function tikTokUrl(kind, provider, path) {
+    if (kind === "vm" || kind === "vt") return "https://" + kind + "." + provider + path;
+    return "https://" + provider + (provider === "embeds.now" ? "/tiktok.com" : "") + path;
+  }
+
+  function tikTokLink(host, path, suffix) {
+    const short = /^(vm|vt)\.tiktok\.com$/.exec(host);
+    const kind = short
+      ? /^\/[\w-]+\/?$/.test(path) && short[1]
+      : /^\/@[\w.-]+\/(photo|video)\/\d+\/?$/.exec(path)?.[1];
+    if (!kind) return;
+    const provider = routes.get("TikTok:" + kind) ?? "embeds.now";
+    if (provider && (kind === "video" || provider !== "kktiktok.com"))
+      return tikTokUrl(kind, provider, path) + suffix;
+  }
+
+  async function tikTokProbe(kind, provider, format) {
+    const short = kind === "vm" || kind === "vt";
+    const photo = format === "photo";
+    const id = photo ? "7660087732982517006" : "7691524601595088136";
+    const path = short
+      ? photo
+        ? "/ZS4Pknr1x/"
+        : "/ZSbyuXQJu/"
+      : (photo ? "/@pointedblind0/photo/" : "/@to3a6hn/video/") + id;
+    try {
+      const url = tikTokUrl(kind, provider, path);
+      const res = await fetch(url, { headers: { "User-Agent": "Discordbot/2.0 (+https://discordapp.com)" } });
+      const final = new URL(res.url);
+      if (
+        !res.ok ||
+        final.protocol !== "https:" ||
+        (final.hostname !== provider && final.hostname !== new URL(url).hostname)
+      )
+        return false;
+      const html = await res.text();
+      if (!html.includes(id)) return false;
+      if (!photo) return /og:video["']/.test(html);
+      if (provider === "tnktok.com") return (html.match(/og:image["']/g) || []).length > 1;
+      const json = html.match(/<script[^>]*id=["']discord:component-embed["'][^>]*>([\s\S]*?)<\/script>/i);
+      return !!json && JSON.parse(json[1]).component.components.some((c) => c.type === 12 && c.items?.length > 1);
+    } catch {
+      return false;
+    }
+  }
+
+  async function refreshTikTok() {
+    const kinds = ["photo", "video", "vm", "vt"];
+    if (settings.store.TikTok === false) {
+      for (const kind of kinds) routes.delete("TikTok:" + kind);
+      return;
+    }
+    await Promise.all(
+      kinds.map(async (kind) => {
+        let target = "";
+        for (const provider of ["embeds.now", "tnktok.com"]) {
+          const ok =
+            kind === "photo" || kind === "video"
+              ? await tikTokProbe(kind, provider, kind)
+              : (await tikTokProbe(kind, provider, "photo")) && (await tikTokProbe(kind, provider, "video"));
+          if (ok) {
+            target = provider;
+            break;
+          }
+        }
+        if (
+          !target &&
+          kind === "video" &&
+          (await healthy("kktiktok.com", "/@willsmith/video/7032216839878905134"))
+        )
+          target = "kktiktok.com";
+        routes.set("TikTok:" + kind, target);
+        console.log("TikTok " + kind + " -> " + (target || "original URL"));
+      }),
+    );
+  }
+
   async function refresh() {
+    await refreshTikTok();
     const checks = new Map();
     function check(host, path, marker, tag) {
       const key = host + path;
@@ -369,7 +439,10 @@
       const samples = [
         ["www.pixiv.net/en/artworks/124748386", "www.phixiv.net/artworks/124748386"],
         ["mastodon.social/@abc/123", "fxmas.to/mastodon.social/@abc/123"],
-        ["www.tiktok.com/@abc/video/123", "tnktok.com/@abc/video/123"],
+        ["www.tiktok.com/@abc/video/123", "embeds.now/tiktok.com/@abc/video/123"],
+        ["vm.tiktok.com/abc/", "vm.embeds.now/abc/"],
+        ["vt.tiktok.com/abc/", "vt.embeds.now/abc/"],
+        ["www.tiktok.com/@abc/photo/123", "embeds.now/tiktok.com/@abc/photo/123"],
         ["www.facebook.com/reel/123", "facebed.com/reel/123"],
         ["threads.net/@abc/post/Abc", "fixthreads.seria.moe/@abc/post/Abc"],
         ["twitch.tv/abc/clip/SomeClipName", "fxtwitch.seria.moe/clip/SomeClipName"],
