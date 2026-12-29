@@ -15,12 +15,38 @@ Use one version per Discord session. Disable any other link rewriter that handle
 | [BetterDiscord](#betterdiscord) | [BetterDiscord plugin file](clients/betterdiscord/FixupSocialEmbeds.plugin.js) |
 | [Equicord-2](#equicord-2) | [Native JavaScript file](fixupSocialEmbeds.js) |
 
+### Automatic updates for standalone desktop installs
+
+**One-time setup.** Install your client version below first. Download the [repository ZIP](https://github.com/JamL0LS/FixupSocialEmbeds/archive/refs/heads/main.zip), extract it and open a terminal in the directory containing [updater.cjs](updater.cjs). Use Node.js 22 or newer under your normal desktop account. No npm packages are needed for the updater. You can also [download only the updater](https://raw.githubusercontent.com/JamL0LS/FixupSocialEmbeds/main/updater.cjs) if you already use the multi-client version.
+
+Run one command for your installation. Replace quoted examples with your own paths. Use the path to the installed file for the first three clients and the root of the working source checkout for the others.
+
+| Client | One-time command |
+| --- | --- |
+| Equicord-2 | <code>node updater.cjs enable equicord-2 "path/to/plugins/fixupSocialEmbeds.js"</code> |
+| Sunbird | <code>node updater.cjs enable sunbird "path/to/sunbird/plugins/FixupSocialEmbeds.js"</code> |
+| BetterDiscord | <code>node updater.cjs enable betterdiscord "path/to/plugins/FixupSocialEmbeds.plugin.js"</code> |
+| Vencord | <code>node updater.cjs enable vencord "path/to/Vencord"</code> |
+| Vesktop | <code>node updater.cjs enable vesktop "path/to/Vencord"</code> |
+| Classic Equicord | <code>node updater.cjs enable equicord "path/to/Equicord"</code> |
+
+On Windows, omit the path for the standard Equicord-2 or BetterDiscord installation. For Sunbird, use a local file installation and point to the actual installed JavaScript file, which may have a different name. Register a shared Vencord and Vesktop checkout only once. Keep Node, Git and your source checkout's build dependencies available. No injection or dependency installation runs on a timer.
+
+**What you authorize.** Enabling updates trusts executable plugin changes published to the main branch of JamL0LS/FixupSocialEmbeds. The updater checks the public GitHub tree every six hours while you are signed in. It verifies downloaded bytes against GitHub's blob IDs. That detects mismatched downloads but does not authenticate authors or protect against a compromised repository. The updater itself stays at the version you reviewed. It runs separately from Discord and never needs a GitHub token or Discord credentials. Do not register a client-managed catalog installation or enable two updaters for the same file.
+
+Only changed plugin files are installed. Source builds automatically run the local client build script and check the resulting desktop bundles. The updater backs up replaced files and restores them on a detected build failure. It leaves local modifications alone. A removed plugin stays removed. If a client does not hot-reload a change, it takes effect at the next normal restart. No forced restarts. Changes to client dependencies, installation locations or supported file formats can require new setup.
+
+Use **node updater.cjs status** for the last check and storage directory, **node updater.cjs check** to check now, or **node updater.cjs disable sunbird** to unregister one client. Substitute another client ID as needed. **node updater.cjs disable all** removes the schedule and leaves plugins, backups and settings in place. Disable updates before rolling back. To restore a backup, close Discord and copy the backed-up files back to their matching locations.
+
+The helper copies itself to the per-user FixupSocialEmbeds data directory. Windows uses Task Scheduler and LocalAppData, macOS uses a LaunchAgent and Application Support, and Linux uses a systemd user timer and XDG state storage. Windows scheduling was tested. The macOS and Linux scheduler integrations have not been run on those systems. This setup does not cover phones or browser extensions.
+
+
 ### Sunbird
 
 1. Start Discord through [Sunbird](https://github.com/sunbird-tools/sunbird). Open **Settings → Sunbird → Plugins**.
 2. Use **+ File** with [FixupSocialEmbeds.js](clients/sunbird/FixupSocialEmbeds.js) from the Sunbird directory, or **+ URL** with the [raw Sunbird file](https://raw.githubusercontent.com/JamL0LS/FixupSocialEmbeds/main/clients/sunbird/FixupSocialEmbeds.js).
 3. Review the permissions and enable the plugin. The messages permission allows pre-send rewriting. The http permission allows public preview checks. Sunbird requires discord-write for the edit hook. This powerful permission can change requests as you. This plugin registers a PATCH filter for existing channel messages, changes only the content field and issues no Discord API requests itself.
-4. To update, use the plugin manager or replace the existing entry with the new file. Disable or remove the entry to uninstall.
+4. Without automatic updates, use the plugin manager or replace the existing entry with the new file. Disable or remove the entry to uninstall.
 
 Targeted at desktop Phoenix. QuickJS uses a conservative HTTP URL parser that skips explicit ports and unusual hosts. Sunbird does not expose the final media redirect headers needed for the last-resort kktiktok.com check, so this port skips it. Mobile support is unverified.
 
@@ -43,13 +69,13 @@ Targeted at desktop Phoenix. QuickJS uses a conservative HTTP URL parser that sk
 2. In the Equicord checkout run **pnpm install --frozen-lockfile** followed by **pnpm build**. For a first-time source installation, use the project’s **pnpm inject** instructions. Use only one desktop injector for a given Discord installation.
 3. Quit Discord completely, reopen it and enable **FixupSocialEmbeds** under **Settings → Equicord → Plugins**.
 
-**Updating source builds** — Keep the plugin folder in src/userplugins. Replace it when updating this plugin and rebuild after updating either project. Restart the client. Both the desktop renderer and native helper must come from the same build. Browser-only builds lack the native helper. To uninstall, disable the plugin, remove only its folder and rebuild.
+**Manual source updates** — Keep the plugin folder in src/userplugins. Replace it when updating this plugin and rebuild after updating either project. Restart the client. Both the desktop renderer and native helper must come from the same build. Browser-only builds lack the native helper. To uninstall, disable the plugin, remove only its folder and rebuild.
 
 ### BetterDiscord
 
 1. Save the [raw FixupSocialEmbeds.plugin.js](https://raw.githubusercontent.com/JamL0LS/FixupSocialEmbeds/main/clients/betterdiscord/FixupSocialEmbeds.plugin.js) file or extract it from **clients/betterdiscord** in the ZIP. Keep the full .plugin.js extension.
 2. Open **Settings → BetterDiscord → Plugins → Open Plugins Folder**. Copy the file there and enable it. Open the plugin settings to customize sites.
-3. Replace the file to update. Disable and remove it to uninstall. This version uses BetterDiscord’s built-in networking, settings and patch APIs. Discord updates can rename the sendMessage and editMessage modules.
+3. Without automatic updates, replace the file to update. Disable and remove it to uninstall. This version uses BetterDiscord’s built-in networking, settings and patch APIs. Discord updates can rename the sendMessage and editMessage modules.
 
 ### Equicord-2
 
@@ -57,7 +83,7 @@ Targeted at desktop Phoenix. QuickJS uses a conservative HTTP URL parser that sk
 2. Review [fixupSocialEmbeds.js](fixupSocialEmbeds.js) and save the raw JavaScript file in the plugins folder under your Equicord home. On Windows use `%LOCALAPPDATA%\Equicord\plugins\`. Create the folder if needed. If EQUICORD_HOME is set, use its plugins folder instead.
 3. Open Equicord Settings → Plugins and check that FixupSocialEmbeds is enabled. Restart Discord if it does not appear. Keep just one copy installed.
 
-The plugin stays separate from loader updates while you use a compatible dev build. Download a new JS file to update the plugin itself. Disable it in Settings or remove the file to uninstall.
+The plugin stays separate from loader updates while you use a compatible dev build. Enable automatic updates above or download a new JS file to update the plugin itself. Disable it in Settings or remove the file to uninstall.
 
 ## Controls
 
@@ -182,6 +208,8 @@ In a private test channel you control, send **https://x.com/jack/status/20** and
 ## Building and testing the ports
 
 The root **fixupSocialEmbeds.js** is both the Equicord-2 plugin and the shared engine. Edit that file and the templates in **adapters**, then run **node build.cjs** from the repository root. The generator makes the standalone Sunbird and BetterDiscord plugins, the Vencord-compatible folder and a list of exact public health-check URLs for the native helper. It does not contact providers. Commit the regenerated files with the source.
+
+Run **node test-updater.cjs** for offline update, file integrity, local edit and rollback tests. Maintainers should run **node build.cjs** and commit all generated client files in the same change before publishing to main. Users with automatic updates enabled do not need to run these build commands.
 
 Run **node test.cjs** to exercise the shared engine. For the adapter tests, install the test dependencies locally with **npm install --no-save --ignore-scripts typescript@5.9.3 quickjs-emscripten@0.31.0** and run **node test-clients.cjs**. Set the optional CLIENT_SOURCES environment variable to the parent of Git checkouts named Vencord, Vesktop, Equicord and BetterDiscord, with Vencord already built, to use the clients’ own message event code, Vesktop directory validator and BetterDiscord patcher in the tests.
 
