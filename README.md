@@ -12,7 +12,7 @@ The plugin stays separate from loader updates while you use a compatible dev bui
 
 ## Controls
 
-Each of 27 site switches controls processing for that site, including tracking removal. Wrap a link in angle brackets to skip it, for example <code>&lt;https://x.com/example/status/123&gt;</code>. Inline and fenced code are skipped too.
+Each of 36 site switches controls processing for that site, including tracking removal. Wrap a link in angle brackets to skip it, for example <code>&lt;https://x.com/example/status/123&gt;</code>. Inline and fenced code are skipped too.
 
 Tracking cleanup is on by default. It removes common campaign tags such as utm_source and fbclid, plus selected site-specific share identifiers. Timestamps, clip IDs and ordinary query parameters stay intact. Known signed and tokenized links are skipped. Turn cleanup off to preserve tracking tags.
 
@@ -53,6 +53,15 @@ Tracking cleanup is on by default. It removes common campaign tags such as utm_s
 | LinkedIn posts and feed updates | embeds.now | Original URL |
 | HoYoLAB articles | hoyo.studiobutter.io.vn | Original URL |
 | MakerWorld models | embeds.now | Original URL |
+| GoComics dated comic pages | fxgocomics.com | Original URL |
+| PTT public board articles | fxptt.seria.moe | Original URL |
+| Lemmy posts on lemmy.world | mbedfx.app | Original URL |
+| Misskey notes on misskey.io | mbedfx.app | Original URL |
+| PeerTube watch links on framatube.org | mbedfx.app | Original URL |
+| Streamable public video codes | mbedfx.app | Original URL |
+| iFunny picture pages | ifunnyez.co | Manual bypass |
+| Dailymotion videos and dai.ly codes (opt-in) | mbedfx.app | Original URL |
+| AliExpress item pages (opt-in) | www.alimbedxpress.com | Original URL |
 | Bandcamp | Native preview | Tracking cleanup only |
 
 ### How the extra previews work
@@ -63,6 +72,13 @@ In public sample tests, embeds.now added Bluesky gallery items, Spotify track li
 
 Reddit /r/.../s/ shares keep the existing handler because a test comment link lost its comment target through embeds.now. Instagram /share/ links stay native because the samples returned unavailable pages. No switch was made for fb.watch, pin.it or youtu.be. Custom Bluesky host overrides take precedence over the enhanced route.
 
+### Additional providers
+
+- [mbedfx](https://github.com/shamu4life/mbedfx) handles the listed public instances only. Lemmy, Misskey and Streamable use alternate attachment metadata. Some previews include translated text. PeerTube supports /w/ links on framatube.org. Other independent servers, private pages and unrecognized URL formats are left alone.
+- [FxGoComics](https://github.com/shayypy/fxgocomics) supports dated comic pages. [fxptt](https://github.com/seriaati/fxptt) builds article galleries from public images. Some source images can expire independently of the post.
+- Dailymotion and [AliExpress](https://github.com/Alfredooe/fixaliexpress) are off by default. Turn them on individually in plugin settings to try them. A public Dailymotion sample returned playable video, but another active one failed. Two product cards included the correct title and image, while another showed a generic placeholder. Enabling these options shares rewritten links with the selected preview provider when fetched.
+- The eight new routes with background checks fall back to the original destination when a sample fails. Checks use fixed public URLs. The iFunny picture route uses the same manually tested EmbedEZ redirect approach as Imgur. It can open a download page.
+
 ### Additional formats and limitations
 
 - MakerWorld supports public model paths such as /models/1745397 and /en/models/3534783-affordable-ram. The card can include a gallery, author, print statistics and a link back to MakerWorld. Profile fragments are preserved. Other pages stay on MakerWorld. The original link is used until the gallery check passes.
@@ -70,14 +86,14 @@ Reddit /r/.../s/ shares keep the existing handler because a test comment link lo
 - YouTube Clips keep their clip ID on www.youtube.com. Live and Shorts URLs become watch links. Regular videos retain their format.
 - TikTok photo posts stay galleries and videos stay videos. Direct photo and video links have separate checks. Each short-link prefix (vm and vt) requires both a multi-image gallery and video metadata from the same provider. Short codes do not reveal post type, so only explicit /video/ URLs can use the final kktiktok.com fallback. If no compatible service passes, the original destination is preserved. Image count and playback depend on Discord and the provider.
 - Instagram Stories stay native by default. Enable the experimental Story option for public username and numeric story ID links via oginstagram.com. The plugin cannot detect private posts or recover expired content. Actual Story playback was not verified.
-- Snapchat, Imgur, Newgrounds and Weibo use EmbedEZ redirects. These routes were checked manually and have no background failover. The provider may open a download page when clicked. Disable individual sites to avoid those redirects.
+- Snapchat, Imgur, Newgrounds, iFunny and Weibo use EmbedEZ redirects. These routes were checked manually and have no background failover. The provider may open a download page when clicked. Disable individual sites to avoid those redirects.
 - Some services share infrastructure. Facebook Watch and the fallback for Spotify playlists share checks with other formats. A healthy example cannot guarantee every format.
 
 The Hosts setting edits the original five hostname rules. Additional formats are handled in code. Unsupported paths on the original five hosts can also be rewritten. Previews depend on public access, provider availability and Discord settings.
 
 ## Privacy and limitations
 
-On startup and every 30 minutes the plugin checks up to 34 primary routes (36 requests including both media types for each TikTok short-link prefix) in small batches using fixed public examples, contacting third-party providers from your device. The plugin also monitors standard providers for fallback. Checks use a Discord preview user agent and never submit your drafts. A failed check can leave a link unchanged until the next check. A successful check cannot guarantee playback for every post.
+On startup and every 30 minutes the plugin checks up to 42 primary routes (44 requests including both media types for each TikTok short-link prefix) in small batches using fixed public examples, contacting third-party providers from your device. The plugin also monitors standard providers for fallback. Checks use a Discord preview user agent and never submit your drafts. A failed check can leave a link unchanged until the next check. A successful check cannot guarantee playback for every post.
 
 Rewritten links are visible to recipients. Preview services can receive the path and query parameters when links are fetched. Avoid sharing private or signed URLs. Only install scripts you trust because dev builds execute JavaScript from the plugins directory.
 

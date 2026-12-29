@@ -49,6 +49,15 @@
     HoYoLAB: ["hoyolab.com"],
     Bandcamp: ["bandcamp.com"],
     MakerWorld: ["makerworld.com"],
+    GoComics: ["gocomics.com"],
+    PTT: ["ptt.cc"],
+    Lemmy: ["lemmy.world"],
+    Misskey: ["misskey.io"],
+    PeerTube: ["framatube.org"],
+    Streamable: ["streamable.com"],
+    Dailymotion: ["dailymotion.com", "dai.ly"],
+    AliExpress: ["aliexpress.com"],
+    iFunny: ["ifunny.co"],
   };
   const siteByHost = new Map(Object.entries(groups).flatMap(([site, hosts]) => hosts.map((h) => [h, site])));
   const option = (description, value = true) => ({
@@ -67,7 +76,12 @@
       "Experimental public Story links via oginstagram.com. May fail for expired or private Stories.",
       false,
     ),
-    ...Object.fromEntries(Object.keys(groups).map((site) => [site, option("Process " + site + " links")])),
+    ...Object.fromEntries(
+      Object.keys(groups).map((site) => [
+        site,
+        option("Process " + site + " links", !["Dailymotion", "AliExpress"].includes(site)),
+      ]),
+    ),
   });
   function siteFor(host) {
     if (/^[\w-]+\.tumblr\.com$/.test(host)) return "Tumblr";
@@ -238,11 +252,78 @@
   }
 
   // Only route recognized post formats. Never resolve user links during composition.
+  // Shared services need independent checks for each source, even on the same hostname.
+  const external = {
+    GoComics: ["fxgocomics.com", "/garfield/2024/01/01", "garfield", "featureassets.gocomics.com"],
+    PTT: ["fxptt.seria.moe", "/bbs/C_Chat/M.1745505996.A.757.html", "ns2", "gallery"],
+    Lemmy: ["mbedfx.app", "/lemmy.world/post/30994085", "helmcken falls", "application/activity+json"],
+    Misskey: ["mbedfx.app", "/misskey.io/notes/ap7sliijot1f03nr", "sumiyakimelon", "application/activity+json"],
+    PeerTube: ["mbedfx.app", "/framatube.org/w/s3zLHRFn76KcDmuTsoDUXB", "framasoft", "og:video"],
+    Streamable: ["mbedfx.app", "/st/5awx0", "streamable video #5awx0", "application/activity+json"],
+    Dailymotion: ["mbedfx.app", "/dm/x8ocv9e", "fortune", "og:video"],
+    AliExpress: ["www.alimbedxpress.com", "/item/1005007883702652.html", "filament", "og:image"],
+  };
+  async function refreshExternal(run) {
+    for (const [site, args] of Object.entries(external)) {
+      if (run !== generation) return;
+      if (settings.store[site] === false) {
+        routes.delete(site);
+        continue;
+      }
+      const ok = await healthy(...args);
+      if (run !== generation) return;
+      routes.set(site, ok ? args[0] : "");
+      console.log("Preview check " + site + " -> " + (ok ? args[0] : "original URL"));
+    }
+  }
+  function externalLink(site, host, path, suffix) {
+    const provider = routes.get(site) ?? external[site]?.[0];
+    if (!provider) return;
+    let dest;
+    switch (site) {
+      case "GoComics":
+        if (/^\/[a-z0-9-]+\/\d{4}\/\d{2}\/\d{2}\/?$/i.test(path)) dest = path;
+        break;
+      case "PTT":
+        if (/^\/bbs\/[\w-]+\/M\.\d+\.A\.[\da-f]+\.html$/i.test(path)) dest = path;
+        break;
+      case "Lemmy":
+        if (/^\/post\/\d+\/?$/.test(path)) dest = "/lemmy.world" + path;
+        break;
+      case "Misskey":
+        if (/^\/notes\/[a-z0-9]{8,32}\/?$/i.test(path)) dest = "/misskey.io" + path;
+        break;
+      case "PeerTube":
+        if (/^\/w\/[A-Za-z0-9]{22}\/?$/.test(path)) dest = "/framatube.org" + path;
+        break;
+      case "Streamable":
+        if (
+          /^\/[a-z0-9]{5,6}\/?$/.test(path) &&
+          !/^\/(tools|login|signup|terms|upload|videos|backup|plans|about|embed)\/?$/.test(path)
+        )
+          dest = "/st" + path;
+        break;
+      case "Dailymotion": {
+        const m = (host === "dai.ly" ? /^\/(x[a-z0-9]+)\/?$/ : /^\/video\/(x[a-z0-9]+)(?:_[\w-]+)?\/?$/).exec(
+          path,
+        );
+        if (m) dest = "/dm/" + m[1];
+        break;
+      }
+      case "AliExpress":
+        if (/^\/item\/\d+\.html$/.test(path)) dest = path;
+        break;
+    }
+    if (dest) return "https://" + provider + dest + suffix;
+  }
+
   function special(url, site) {
     const host = url.hostname.toLowerCase().replace(/^www\./, "");
     const path = url.pathname,
       suffix = url.search + url.hash;
     if (url.port) return;
+    if (external[site]) return externalLink(site, host, path, suffix);
+    if (site === "iFunny" && /^\/picture\/[\w-]+\/?$/.test(path)) return "https://ifunnyez.co" + path + suffix;
     function via(primary, p = path, backupPath = p) {
       const dest = routes.get(primary) ?? primary;
       if (!dest) return;
@@ -515,7 +596,7 @@
           console.log("Preview check " + primary + " -> " + (target || "original URL"));
         }),
       );
-    if (run === generation) await refreshEnhanced(run);
+    if (run === generation) await Promise.all([refreshExternal(run), refreshEnhanced(run)]);
   }
   function fixMessage(message) {
     if (typeof message.content !== "string") return;

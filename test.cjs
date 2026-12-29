@@ -223,6 +223,102 @@ async function extraRoutes() {
     console.log = saved;
   }
 }
+async function moreSites() {
+  const samples = [
+    [
+      "GoComics",
+      "www.gocomics.com/garfield/2024/01/01",
+      "fxgocomics.com/garfield/2024/01/01",
+      "garfield featureassets.gocomics.com",
+    ],
+    [
+      "PTT",
+      "www.ptt.cc/bbs/C_Chat/M.1745505996.A.757.html",
+      "fxptt.seria.moe/bbs/C_Chat/M.1745505996.A.757.html",
+      'ns2 <script id="discord:component-embed">{"component":{"components":[{"type":12,"items":[{},{}]}]}}</script>',
+    ],
+    [
+      "Lemmy",
+      "lemmy.world/post/30994085",
+      "mbedfx.app/lemmy.world/post/30994085",
+      "helmcken falls application/activity+json",
+    ],
+    [
+      "Misskey",
+      "misskey.io/notes/ap7sliijot1f03nr",
+      "mbedfx.app/misskey.io/notes/ap7sliijot1f03nr",
+      "sumiyakimelon application/activity+json",
+    ],
+    [
+      "PeerTube",
+      "framatube.org/w/s3zLHRFn76KcDmuTsoDUXB",
+      "mbedfx.app/framatube.org/w/s3zLHRFn76KcDmuTsoDUXB",
+      "framasoft og:video",
+    ],
+    [
+      "Streamable",
+      "streamable.com/5awx0",
+      "mbedfx.app/st/5awx0",
+      "streamable video #5awx0 application/activity+json",
+    ],
+    ["Dailymotion", "www.dailymotion.com/video/x8ocv9e", "mbedfx.app/dm/x8ocv9e", "fortune og:video"],
+    [
+      "AliExpress",
+      "www.aliexpress.com/item/1005007883702652.html",
+      "www.alimbedxpress.com/item/1005007883702652.html",
+      "filament og:image",
+    ],
+    ["iFunny", "ifunny.co/picture/test-123", "ifunnyez.co/picture/test-123", ""],
+    ["Dailymotion", "dai.ly/x8ocv9e", "mbedfx.app/dm/x8ocv9e", "fortune og:video"],
+  ];
+  for (const [site, input] of samples) if (["Dailymotion", "AliExpress"].includes(site)) check("https://" + input);
+  settings.Dailymotion = settings.AliExpress = true;
+  let tick,
+    down = false;
+  global.setInterval = (fn) => {
+    tick = fn;
+    return 1;
+  };
+  global.fetch = async (url) => {
+    const sample = samples.find((row) => "https://" + row[2] === url);
+    if (!sample || down) throw Error("offline");
+    return { url, ok: true, text: () => sample[3] };
+  };
+  const log = console.log;
+  try {
+    console.log = () => {};
+    plugin.start();
+    await new Promise((resolve) => setImmediate(resolve));
+    for (const outage of [false, true, false]) {
+      down = outage;
+      await tick();
+      for (const [site, input, output] of samples) {
+        const url = "https://" + input + "?utm_campaign=abc&t=10#ref";
+        check(url, "https://" + (down && site !== "iFunny" ? input : output) + "?t=10#ref");
+        check("<" + url + ">");
+        settings[site] = false;
+        check(url);
+        settings[site] = true;
+      }
+    }
+    for (const path of [
+      "lemmy.world/u/abc",
+      "misskey.io/@example",
+      "streamable.com/tools",
+      "www.ptt.cc/bbs/C_Chat/index.html",
+      "www.gocomics.com/garfield",
+      "ifunny.co/user/test",
+      "www.aliexpress.com/account",
+      "www.dailymotion.com/user/abc",
+      "framatube.org/accounts/example",
+      "streamable.com/5awx0?token=private",
+    ])
+      check("https://" + path);
+  } finally {
+    console.log = log;
+  }
+}
 failover()
   .then(extraRoutes)
+  .then(moreSites)
   .then(() => console.log(count + " assertions passed"));
