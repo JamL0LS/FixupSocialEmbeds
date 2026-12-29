@@ -158,6 +158,7 @@ async function extraRoutes() {
       "wonder of science og:video",
       "fxmas.to/mastodon.social/@wonderofscience/110723800573904226",
     ],
+    ["MakerWorld", "makerworld.com/en/models/3534783-affordable-ram", "affordable ram"],
     ["YouTube", "youtube.com/@NASA", "@nasa nasa.gov"],
   ];
   const saved = console.log;
@@ -200,6 +201,21 @@ async function extraRoutes() {
     check("https://lnkd.in/not-a-post");
     check("https://pin.it/7mbUz5Bqd");
     check("https://youtube.com/@NASA/videos");
+    for (const path of [
+      "/models/1745397",
+      "/en/models/2099599",
+      "/de/models/3534783-affordable-ram",
+      "/zh-cn/models/123-name/",
+    ]) {
+      check(
+        "https://www.makerworld.com" + path + "?utm_source=test#profileId-123",
+        "https://embeds.now/makerworld.com" + path + "#profileId-123",
+      );
+    }
+    for (const path of ["/models", "/models/abc", "/models/123/edit", "/en/@creator", "/en/collections/1"])
+      check("https://makerworld.com" + path);
+    check("https://notmakerworld.com/models/123");
+    check("https://makerworld.com/models/123?token=private");
     check("https://reddit.com/r/test/s/test", "https://vxreddit.com/r/test/s/test");
     settings.hosts = "bsky.app=custom.example";
     check("https://" + cases[0][1], "https://custom.example/profile/pfrazee.com/post/3lech75aa7k2f");

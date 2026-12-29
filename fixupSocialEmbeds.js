@@ -48,6 +48,7 @@
     LinkedIn: ["linkedin.com", "lnkd.in"],
     HoYoLAB: ["hoyolab.com"],
     Bandcamp: ["bandcamp.com"],
+    MakerWorld: ["makerworld.com"],
   };
   const siteByHost = new Map(Object.entries(groups).flatMap(([site, hosts]) => hosts.map((h) => [h, site])));
   const option = (description, value = true) => ({
@@ -120,6 +121,14 @@
       "/@wonderofscience/110723800573904226",
       "wonder of science",
       "og:video",
+    ],
+    [
+      "MakerWorld",
+      "makerworld.com",
+      /^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?models\/[1-9]\d*(?:-[^/]+)?\/?$/i,
+      "/en/models/3534783-affordable-ram",
+      "affordable ram",
+      "gallery",
     ],
     ["YouTube", "youtube.com", /^\/@[\w.-]+\/?$/, "/@NASA", "@nasa", "nasa.gov"],
   ];

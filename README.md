@@ -12,7 +12,7 @@ The plugin stays separate from loader updates while you use a compatible dev bui
 
 ## Controls
 
-Each of 26 site switches controls processing for that site, including tracking removal. Wrap a link in angle brackets to skip it, for example <code>&lt;https://x.com/example/status/123&gt;</code>. Inline and fenced code are skipped too.
+Each of 27 site switches controls processing for that site, including tracking removal. Wrap a link in angle brackets to skip it, for example <code>&lt;https://x.com/example/status/123&gt;</code>. Inline and fenced code are skipped too.
 
 Tracking cleanup is on by default. It removes common campaign tags such as utm_source and fbclid, plus selected site-specific share identifiers. Timestamps, clip IDs and ordinary query parameters stay intact. Known signed and tokenized links are skipped. Turn cleanup off to preserve tracking tags.
 
@@ -52,6 +52,7 @@ Tracking cleanup is on by default. It removes common campaign tags such as utm_s
 | LinkedIn lnkd.in/p/ links | embeds.now | Original URL |
 | LinkedIn posts and feed updates | embeds.now | Original URL |
 | HoYoLAB articles | hoyo.studiobutter.io.vn | Original URL |
+| MakerWorld models | embeds.now | Original URL |
 | Bandcamp | Native preview | Tracking cleanup only |
 
 ### How the extra previews work
@@ -64,6 +65,8 @@ Reddit /r/.../s/ shares keep the existing handler because a test comment link lo
 
 ### Additional formats and limitations
 
+- MakerWorld supports public model paths such as /models/1745397 and /en/models/3534783-affordable-ram. The card can include a gallery, author, print statistics and a link back to MakerWorld. Profile fragments are preserved. Other pages stay on MakerWorld. The original link is used until the gallery check passes.
+
 - YouTube Clips keep their clip ID on www.youtube.com. Live and Shorts URLs become watch links. Regular videos retain their format.
 - TikTok photo posts stay galleries and videos stay videos. Direct photo and video links have separate checks. Each short-link prefix (vm and vt) requires both a multi-image gallery and video metadata from the same provider. Short codes do not reveal post type, so only explicit /video/ URLs can use the final kktiktok.com fallback. If no compatible service passes, the original destination is preserved. Image count and playback depend on Discord and the provider.
 - Instagram Stories stay native by default. Enable the experimental Story option for public username and numeric story ID links via oginstagram.com. The plugin cannot detect private posts or recover expired content. Actual Story playback was not verified.
@@ -74,7 +77,7 @@ The Hosts setting edits the original five hostname rules. Additional formats are
 
 ## Privacy and limitations
 
-On startup and every 30 minutes the plugin checks up to 33 primary routes (35 requests including both media types for each TikTok short-link prefix) in small batches using fixed public examples, contacting third-party providers from your device. The plugin also monitors standard providers for fallback. Checks use a Discord preview user agent and never submit your drafts. A failed check can leave a link unchanged until the next check. A successful check cannot guarantee playback for every post.
+On startup and every 30 minutes the plugin checks up to 34 primary routes (36 requests including both media types for each TikTok short-link prefix) in small batches using fixed public examples, contacting third-party providers from your device. The plugin also monitors standard providers for fallback. Checks use a Discord preview user agent and never submit your drafts. A failed check can leave a link unchanged until the next check. A successful check cannot guarantee playback for every post.
 
 Rewritten links are visible to recipients. Preview services can receive the path and query parameters when links are fetched. Avoid sharing private or signed URLs. Only install scripts you trust because dev builds execute JavaScript from the plugins directory.
 
