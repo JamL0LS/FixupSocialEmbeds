@@ -1,8 +1,57 @@
-# FixupSocialEmbeds for Equicord-2
+# FixupSocialEmbeds
 
-Automatically rewrite supported links just before sending or editing a Discord message. The plugin runs locally. No server bot is required.
+Rewrite social links before sending or editing Discord messages. One shared engine handles 36 site switches, tracking cleanup, public provider checks and automatic backups for supported formats. No server bot is required.
 
-## Install
+## Choose your installation
+
+Use one version per Discord session. Disable any other link rewriter that handles the same sites. Review the code before installing. The [source ZIP](https://github.com/JamL0LS/FixupSocialEmbeds/archive/refs/heads/main.zip) contains every client version.
+
+| Desktop client | What to install |
+| --- | --- |
+| [Sunbird](#sunbird) | [Sunbird JavaScript file](clients/sunbird/FixupSocialEmbeds.js) |
+| [Vencord](#vencord) | [Source plugin folder](fixupSocialEmbeds) |
+| [Vesktop](#vesktop) | A custom Vencord build containing the same folder |
+| [Classic Equicord](#classic-equicord) | [Source plugin folder](fixupSocialEmbeds) |
+| [BetterDiscord](#betterdiscord) | [BetterDiscord plugin file](clients/betterdiscord/FixupSocialEmbeds.plugin.js) |
+| [Equicord-2](#equicord-2) | [Native JavaScript file](fixupSocialEmbeds.js) |
+
+### Sunbird
+
+1. Start Discord through [Sunbird](https://github.com/sunbird-tools/sunbird). Open **Settings → Sunbird → Plugins**.
+2. Use **+ File** with [FixupSocialEmbeds.js](clients/sunbird/FixupSocialEmbeds.js) from the Sunbird directory, or **+ URL** with the [raw Sunbird file](https://raw.githubusercontent.com/JamL0LS/FixupSocialEmbeds/main/clients/sunbird/FixupSocialEmbeds.js).
+3. Review the permissions and enable the plugin. The messages permission allows pre-send rewriting. The http permission allows public preview checks. Sunbird requires discord-write for the edit hook. This powerful permission can change requests as you. This plugin registers a PATCH filter for existing channel messages, changes only the content field and issues no Discord API requests itself.
+4. To update, use the plugin manager or replace the existing entry with the new file. Disable or remove the entry to uninstall.
+
+Targeted at desktop Phoenix. QuickJS uses a conservative HTTP URL parser that skips explicit ports and unusual hosts. Sunbird does not expose the final media redirect headers needed for the last-resort kktiktok.com check, so this port skips it. Mobile support is unverified.
+
+### Vencord
+
+1. Follow [Vencord’s source setup](https://docs.vencord.dev/installing/custom-plugins/). Use a desktop source checkout with its supported Node.js and pnpm versions.
+2. Extract this repository and copy its entire **fixupSocialEmbeds** folder to **src/userplugins/fixupSocialEmbeds** in the Vencord checkout. Create userplugins if necessary. Confirm that index.tsx, engine.js and native.ts are directly inside the copied folder.
+3. In the Vencord checkout run **pnpm install --frozen-lockfile** and **pnpm build**. If connecting a source build to desktop Discord for the first time, follow the client installer instructions for **pnpm inject**. Skip injection for Vesktop.
+4. Fully quit and reopen Discord. Enable **FixupSocialEmbeds** under **Settings → Vencord → Plugins**.
+
+### Vesktop
+
+1. Complete the Vencord copy and build steps above. Keep the resulting Vencord checkout and its **dist** directory in place. No Discord injection is needed.
+2. In [Vesktop](https://github.com/Vencord/Vesktop), open **Vesktop Settings → Developer Options → Open Developer Settings → Vencord Location → Change**. Select the Vencord **dist** directory containing vencordDesktopMain.js, vencordDesktopPreload.js, vencordDesktopRenderer.js and vencordDesktopRenderer.css.
+3. Restart Vesktop and enable **FixupSocialEmbeds** in Vencord’s plugin list. To restore stock Vencord use **Reset** in the same location picker and restart.
+
+### Classic Equicord
+
+1. Use the [classic Equicord source setup](https://docs.equicord.org/installing/custom-plugin/). Copy the entire **fixupSocialEmbeds** folder into the classic checkout at **src/userplugins/fixupSocialEmbeds**. If upgrading from the older five-host plugin, back up and replace that folder. Its custom host pairs are imported once on startup.
+2. In the Equicord checkout run **pnpm install --frozen-lockfile** followed by **pnpm build**. For a first-time source installation, use the project’s **pnpm inject** instructions. Use only one desktop injector for a given Discord installation.
+3. Quit Discord completely, reopen it and enable **FixupSocialEmbeds** under **Settings → Equicord → Plugins**.
+
+**Updating source builds** — Keep the plugin folder in src/userplugins. Replace it when updating this plugin and rebuild after updating either project. Restart the client. Both the desktop renderer and native helper must come from the same build. Browser-only builds lack the native helper. To uninstall, disable the plugin, remove only its folder and rebuild.
+
+### BetterDiscord
+
+1. Save the [raw FixupSocialEmbeds.plugin.js](https://raw.githubusercontent.com/JamL0LS/FixupSocialEmbeds/main/clients/betterdiscord/FixupSocialEmbeds.plugin.js) file or extract it from **clients/betterdiscord** in the ZIP. Keep the full .plugin.js extension.
+2. Open **Settings → BetterDiscord → Plugins → Open Plugins Folder**. Copy the file there and enable it. Open the plugin settings to customize sites.
+3. Replace the file to update. Disable and remove it to uninstall. This version uses BetterDiscord’s built-in networking, settings and patch APIs. Discord updates can rename the sendMessage and editMessage modules.
+
+### Equicord-2
 
 1. Use an [Equicord-2](https://github.com/Equicord/Equicord-2) build with the `dev` feature. Standard release builds ignore external plugins. Tested on Windows with Discord Phoenix and Equicord-2 revision 49b9d616.
 2. Review [fixupSocialEmbeds.js](fixupSocialEmbeds.js) and save the raw JavaScript file in the plugins folder under your Equicord home. On Windows use `%LOCALAPPDATA%\Equicord\plugins\`. Create the folder if needed. If EQUICORD_HOME is set, use its plugins folder instead.
@@ -126,9 +175,29 @@ Native metadata was sufficient for SoundCloud and Bandcamp. A separate server wo
 
 Provider references include [FixTweetBot's directory](https://github.com/Kyrela/FixTweetBot/blob/cb43460/FIXERS.md), [Embed Fixer](https://github.com/seriaati/embed-fixer), [FxTikTok](https://github.com/okdargy/fxTikTok) and [OGInstagram](https://github.com/seirenkr/OGInstagram).
 
+## Checking your installation
+
+In a private test channel you control, send **https://x.com/jack/status/20** and check the sent URL. With default settings and a healthy provider it should use fixupx.com. Edit the same message to contain the original link again. Confirm that the edited URL is rewritten too. Wrap the link in angle brackets to bypass conversion. Full provider checks take a few minutes. If a URL stays unchanged, check the site toggle and whether another rewriter is enabled.
+
+## Building and testing the ports
+
+The root **fixupSocialEmbeds.js** is both the Equicord-2 plugin and the shared engine. Edit that file and the templates in **adapters**, then run **node build.cjs** from the repository root. The generator makes the standalone Sunbird and BetterDiscord plugins, the Vencord-compatible folder and a list of exact public health-check URLs for the native helper. It does not contact providers. Commit the regenerated files with the source.
+
+Run **node test.cjs** to exercise the shared engine. For the adapter tests, install the test dependencies locally with **npm install --no-save --ignore-scripts typescript@5.9.3 quickjs-emscripten@0.31.0** and run **node test-clients.cjs**. Set the optional CLIENT_SOURCES environment variable to the parent of Git checkouts named Vencord, Vesktop, Equicord and BetterDiscord, with Vencord already built, to use the clients’ own message event code, Vesktop directory validator and BetterDiscord patcher in the tests.
+
+| Client | Validation performed |
+| --- | --- |
+| Sunbird | QuickJS with simulated Phoenix APIs based on c0b1d4a34 and 6daecf5. Send, edit path filtering, metadata preservation, toggles and unload. |
+| Vencord 39263b0 and classic Equicord 3da8577 | Desktop builds, TypeScript checks, message listeners and native URL allowlist. |
+| Vesktop 1fa1437 | Vencord desktop output passed the install-directory validator. Send and edit tests used the Vencord message API. |
+| BetterDiscord 9f00f99 | Loader-compatible module with the project’s patcher and simulated Discord actions. Settings, send, both edit argument formats and unpatching. |
+
+These five ports were tested in isolated environments without signing into Discord or posting live messages. Actual preview rendering, live Discord module discovery and client UI integration remain unverified. Equicord-2 was separately loaded on Windows.
+
+
 ## Attribution and license
 
 Adapted from [FixupSocialEmbeds by patchstep](https://github.com/mia-cx/equicord-plugins/blob/2c491eb12a2001aee7b06e6519ebf569d4a29560/fixupSocialEmbeds/index.tsx). Copyright (c) 2026 Vendicated and contributors.
 
-Modified 2026-12-29 for the native Equicord-2 loader with additional URL formats, periodic provider checks and automatic fallback routing. The JavaScript file is the editable source. Distributed under [GPL-3.0-or-later](LICENSE), without warranty. This is an independent adaptation.
+Modified 2026-12-29 for the native Equicord-2 loader with additional URL formats, periodic provider checks and automatic fallback routing. The multi-client ports and build scripts share the same license. Distributed under [GPL-3.0-or-later](LICENSE), without warranty. This is an independent adaptation.
 
