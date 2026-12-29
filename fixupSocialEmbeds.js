@@ -35,7 +35,7 @@
     Threads: ["threads.net", "threads.com"],
     Twitch: ["twitch.tv", "clips.twitch.tv", "m.twitch.tv"],
     Bilibili: ["bilibili.com", "m.bilibili.com"],
-    Pinterest: ["pinterest.com"],
+    Pinterest: ["pinterest.com", "pin.it"],
     Snapchat: ["snapchat.com"],
     Imgur: ["imgur.com", "m.imgur.com"],
     Tumblr: ["tumblr.com"],
@@ -71,6 +71,8 @@
       description: "Comma-separated input=output host pairs",
       default: DEFAULT_REPLACEMENTS.map((r) => r.inputHost + "=" + r.outputHost).join(", "),
     },
+    pinShort: option("Try mbedfx for pin.it shares. Some links may not resolve.", false),
+    youtubeDirect: option("Use mbedfx for plain watch and youtu.be links without playback options.", false),
     stripTracking: option("Remove known tracking parameters on supported links"),
     instagramStories: option(
       "Experimental public Story links via oginstagram.com. May fail for expired or private Stories.",
@@ -126,7 +128,14 @@
     ["Spotify", "spotify.link", /^\/[\w-]{6,32}\/?$/, "/zu1pVRAg6Db", "29x5jrazjzousnf45dhca5", "tracks"],
     ["LinkedIn", "lnkd.in", /^\/p\/[\w-]+\/?$/, "/p/eXW-3-RF", "alain terim", "og:image"],
     ["Threads", "threads.com", /^\/share\/[\w-]+\/?$/, "/share/EMVx6cDLh", "raven.faerie", "gallery"],
-    ["Threads", "threads.com", /^\/@[\w.-]+\/post\/[\w-]+\/?$/, "/@zuck/post/DTa3-B1EbTp", "@zuck", "replies"],
+    [
+      "Threads",
+      "threads.com",
+      /^\/@[\w.-]+\/post\/[\w-]+\/?$/,
+      "/@zuck/post/DTa3-B1EbTp",
+      "@zuck",
+      "replies",
+    ],
     ["Facebook", "facebook.com", /^\/share\/v\/[\w-]+\/?$/, "/share/v/1GdMNgXLSG/", "1gdmngxlsg", "og:video"],
     [
       "Mastodon",
@@ -184,6 +193,145 @@
       return "https://embeds.now/" + host + url.pathname + url.search + url.hash;
   }
 
+  // Each path family has its own public sample. Only probe backups when needed.
+  // An empty primary means we prefer this route once its sample passes.
+  const mbedRoutes = [
+    ["X", "fixupx.com", /^\/\w+\/status\/\d+\/?$/, "/jack/status/20", "just setting up my twttr"],
+    ["Twitter", "fxtwitter.com", /^\/\w+\/status\/\d+\/?$/, "/jack/status/20", "just setting up my twttr"],
+    ["Instagram", "hhinstagram.com", /^\/p\/[\w-]+\/?$/, "/p/BsOGulcndj-/", "world_record_egg"],
+    [
+      "Instagram",
+      "hhinstagram.com",
+      /^\/reel\/[\w-]+\/?$/,
+      "/reel/DggJ6HXJodo/",
+      "an aurora from space",
+      "og:video",
+    ],
+    [
+      "Reddit",
+      "vxreddit.com",
+      /^\/r\/\w+\/comments\/\w+(?:\/[^/]*)?\/?$/,
+      "/r/pics/comments/92dd8/test_post_please_ignore/",
+      "test post please ignore",
+    ],
+    ["Reddit", "vxreddit.com", /^\/r\/\w+\/s\/\w{10}\/?$/, "/r/comics/s/TjDGhcl22d", "15iyszj"],
+    ["Reddit", "enhanced", /^\/[a-z0-9]{4,10}\/?$/i, "/comments/92dd8", "test post please ignore"],
+    [
+      "Bluesky",
+      "fxbsky.app",
+      /^\/profile\/[\w.:-]+\/post\/[\w-]+\/?$/,
+      "/profile/pfrazee.com/post/3lech75aa7k2f",
+      "kit pics",
+    ],
+    [
+      "Mastodon",
+      "fxmas.to",
+      /^\/@[\w.-]+\/\d+\/?$/,
+      "/mastodon.social/@wonderofscience/110723800573904226",
+      "wonder of science",
+      "og:video",
+    ],
+    ["Facebook", "facebed.com", /^\/reel\/\d+\/?$/, "/reel/578721235067082", "double"],
+    ["Facebook", "facebed.com", /^\/watch\/?$/, "/watch?v=578721235067082", "double"],
+    ["Facebook", "enhanced", /^\/share\/v\/[\w-]+\/?$/, "/share/v/1GdMNgXLSG/", "1gdmngxlsg", "og:video"],
+    ["Threads", "fixthreads.seria.moe", /^\/@[\w.-]+\/post\/[\w-]+\/?$/, "/@zuck/post/DTa3-B1EbTp", "@zuck"],
+    ["Threads", "enhanced", /^\/share\/[\w-]+\/?$/, "/th/share/EMVx6cDLh", "raven.faerie"],
+    ["Threads", "", /^\/t\/[\w-]{11}\/?$/, "/th/t/DTa3-B1EbTp", "@zuck"],
+    [
+      "Twitch",
+      "fxtwitch.seria.moe",
+      /^\/tw\/[\w-]{8,}\/?$/,
+      "/tw/ColdbloodedPowerfulDurianPupper-zS2syJ91CNRIqC4v",
+      "forsen",
+      "og:video",
+    ],
+    ["Imgur", "", /^\/gallery\/(?:[\w-]+-)?[a-zA-Z0-9]{5,7}\/?$/, "/im/gallery/A61SaA1", "mrw gifv"],
+    ["Pinterest", "", /^\/pin\/(?:[\w-]+--)?\d{5,22}\/?$/, "/pin/1060738518503398158/", "rl7_y"],
+    [
+      "Pinterest",
+      "",
+      /^\/[a-zA-Z0-9]{7,10}\/?$/,
+      "/pin.it/WD7abRnqf",
+      "103160647708755022",
+      "og:video",
+      "pinShort",
+    ],
+    ["YouTube", "", /^\/shorts\/[\w-]{11}\/?$/, "/shorts/8OD-2bQVimk", "8od-2bqvimk", "/_media/yt"],
+    ["YouTube", "", /^\/[\w-]{11}\/?$/, "/jNQXAC9IVRw", "jawed", "/_media/yt", "youtubeDirect"],
+    ["YouTube", "", /^\/watch$/, "/watch?v=jNQXAC9IVRw", "jawed", "/_media/yt", "youtubeDirect"],
+  ];
+  async function refreshMbed(run, enhancedOnly = false) {
+    const seen = new Map();
+    for (const entry of mbedRoutes) {
+      const [site, primary, pattern, sample, marker, feature, option] = entry;
+      if (run !== generation) return;
+      if ((primary === "enhanced") !== enhancedOnly) continue;
+      const active = settings.store[site] !== false && (!option || settings.store[option]);
+      const needed = enhancedOnly
+        ? enhanced.some((e) => e[0] === site && pattern.test(e[3]) && available.get(e) === false)
+        : !primary || routes.get(primary) !== primary;
+      if (!active || !needed) {
+        available.delete(entry);
+        continue;
+      }
+      if (!seen.has(sample))
+        seen.set(sample, await healthy("mbedfx.app", sample, marker, feature || "application/activity+json"));
+      if (run !== generation) return;
+      available.set(entry, seen.get(sample));
+      console.log(
+        "mbedfx " +
+          site +
+          " " +
+          sample.split("/")[1] +
+          " -> " +
+          (seen.get(sample) ? "ready" : "standard route"),
+      );
+    }
+  }
+  function mbedLink(site, host, url, rule) {
+    let path = url.pathname;
+    if (rule && !DEFAULT_REPLACEMENTS.some((r) => r.inputHost === host && r.outputHost === rule.configured))
+      return;
+    if (!rule && DEFAULT_REPLACEMENTS.some((r) => r.inputHost === host)) return;
+    if (site === "Twitch") {
+      const clip = (host === "clips.twitch.tv" ? /^\/([\w-]{8,})\/?$/ : /^\/\w+\/clip\/([\w-]{8,})\/?$/).exec(
+        path,
+      );
+      if (!clip) return;
+      path = "/tw/" + clip[1];
+    }
+    for (const entry of mbedRoutes) {
+      const [owner, primary, pattern, , , , option] = entry;
+      if (
+        owner !== site ||
+        (primary && primary !== "enhanced" && routes.get(primary) === primary) ||
+        !available.get(entry) ||
+        !pattern.test(path) ||
+        (option && !settings.store[option])
+      )
+        continue;
+      if (primary === "enhanced") {
+        if (host === "redd.it") path = "/comments" + path;
+        else if (host === "threads.com") path = "/th" + path;
+        else if (host !== "facebook.com") continue;
+      } else if (site === "Reddit" && host !== "reddit.com") continue;
+      if (site === "Mastodon") path = "/mastodon.social" + path;
+      if (site === "Imgur") path = "/im" + path;
+      if (site === "Threads" && path.startsWith("/t/")) path = "/th" + path;
+      if (site === "Pinterest") {
+        if ((option === "pinShort") !== (host === "pin.it")) continue;
+        if (option) path = "/pin.it" + path;
+      }
+      if (site === "Facebook" && path.startsWith("/watch") && !/^\?v=\d{5,}$/.test(url.search)) continue;
+      if (site === "YouTube") {
+        // Leave timed links, playlists and other playback controls on YouTube.
+        if (url.hash || (path === "/watch" ? !/^\?v=[\w-]{11}$/.test(url.search) : url.search)) continue;
+        if ((host === "youtu.be") !== /^\/[\w-]{11}\/?$/.test(path)) continue;
+      }
+      return "https://mbedfx.app" + path + url.search + url.hash;
+    }
+  }
+
   function rewrite(value, rules) {
     let url;
     try {
@@ -204,6 +352,7 @@
     const raw = url.hostname.toLowerCase(),
       host = raw.replace(/^www\./, "");
     const site = siteFor(host);
+    if (host === "pin.it" && !settings.store.pinShort) return value;
     const rule = rules.find((r) => r.inputHost === raw);
     if ((!site && !rule) || (site && settings.store[site] === false)) return value;
     const path = url.pathname;
@@ -236,6 +385,8 @@
     }
     const improved = enhancedLink(site, host, url, rule);
     if (improved) return improved;
+    const alternate = mbedLink(site, host, url, rule);
+    if (alternate) return alternate;
     if (rule) {
       if (!rule.outputHost) return original;
       url.hostname = rule.outputHost;
@@ -257,7 +408,12 @@
     GoComics: ["fxgocomics.com", "/garfield/2024/01/01", "garfield", "featureassets.gocomics.com"],
     PTT: ["fxptt.seria.moe", "/bbs/C_Chat/M.1745505996.A.757.html", "ns2", "gallery"],
     Lemmy: ["mbedfx.app", "/lemmy.world/post/30994085", "helmcken falls", "application/activity+json"],
-    Misskey: ["mbedfx.app", "/misskey.io/notes/ap7sliijot1f03nr", "sumiyakimelon", "application/activity+json"],
+    Misskey: [
+      "mbedfx.app",
+      "/misskey.io/notes/ap7sliijot1f03nr",
+      "sumiyakimelon",
+      "application/activity+json",
+    ],
     PeerTube: ["mbedfx.app", "/framatube.org/w/s3zLHRFn76KcDmuTsoDUXB", "framasoft", "og:video"],
     Streamable: ["mbedfx.app", "/st/5awx0", "streamable video #5awx0", "application/activity+json"],
     Dailymotion: ["mbedfx.app", "/dm/x8ocv9e", "fortune", "og:video"],
@@ -323,13 +479,15 @@
       suffix = url.search + url.hash;
     if (url.port) return;
     if (external[site]) return externalLink(site, host, path, suffix);
-    if (site === "iFunny" && /^\/picture\/[\w-]+\/?$/.test(path)) return "https://ifunnyez.co" + path + suffix;
+    if (site === "iFunny" && /^\/picture\/[\w-]+\/?$/.test(path))
+      return "https://ifunnyez.co" + path + suffix;
     function via(primary, p = path, backupPath = p) {
       const dest = routes.get(primary) ?? primary;
       if (!dest) return;
       return "https://" + dest + (dest === primary ? p : backupPath) + suffix;
     }
-    if (site === "YouTube" && /^\/clip\/[\w-]+\/?$/.test(path)) return "https://www.youtube.com" + path + suffix;
+    if (site === "YouTube" && /^\/clip\/[\w-]+\/?$/.test(path))
+      return "https://www.youtube.com" + path + suffix;
     if (host === "facebook.com" && /^\/share\/v\/[\w-]+\/?$/.test(path)) return via("facebed.com");
     if (host === "threads.com" && /^\/share\/[\w-]+\/?$/.test(path)) return via("fixthreads.seria.moe");
     if (site === "Facebook" && /^\/watch\/?$/.test(path) && /[?&]v=\d+(?:&|$)/.test(url.search))
@@ -367,7 +525,9 @@
         .slice(1)
         .split("&")
         .filter((x) => x && !/^v=/i.test(x));
-      return "https://www.youtube.com/watch?v=" + m[1] + (extra.length ? "&" + extra.join("&") : "") + url.hash;
+      return (
+        "https://www.youtube.com/watch?v=" + m[1] + (extra.length ? "&" + extra.join("&") : "") + url.hash
+      );
     }
     if (host === "pixiv.net" && (m = path.match(/^\/(?:[a-z]{2}(?:-[a-z]{2})?\/)?(artworks\/\d+)\/?$/i)))
       return via("www.phixiv.net", "/" + m[1]);
@@ -406,7 +566,13 @@
   providers.push(
     ...[
       ["www.phixiv.net", "www.ppxiv.net", "/artworks/124748386", "mika pikazo", "og:image"],
-      ["fxmas.to", "", "/mastodon.social/@wonderofscience/110723800573904226", "wonder of science", "og:video"],
+      [
+        "fxmas.to",
+        "",
+        "/mastodon.social/@wonderofscience/110723800573904226",
+        "wonder of science",
+        "og:video",
+      ],
       ["facebed.com", "www.facebed.com", "/reel/578721235067082", "double", "og:video"],
       ["fixthreads.seria.moe", "fzthreads.com", "/@zuck/post/DTa3-B1EbTp", "@zuck", "og:image"],
       [
@@ -455,7 +621,8 @@
         return (
           dest.protocol === "https:" &&
           /\.tiktokcdn(?:-us)?\.com$/.test(dest.hostname) &&
-          (response.status === 302 || (response.ok && /^video\//.test(response.headers.get("content-type") || "")))
+          (response.status === 302 ||
+            (response.ok && /^video\//.test(response.headers.get("content-type") || "")))
         );
       }
       if (!response.ok || new URL(response.url).hostname !== host) return false;
@@ -465,7 +632,8 @@
       if (tag !== "gallery") return html.includes(tag);
       const script = html.match(/<script[^>]*id=["']discord:component-embed["'][^>]*>([\s\S]*?)<\/script>/i);
       return (
-        !!script && JSON.parse(script[1]).component.components.some((c) => c.type === 12 && c.items?.length > 1)
+        !!script &&
+        JSON.parse(script[1]).component.components.some((c) => c.type === 12 && c.items?.length > 1)
       );
     } catch {
       return false;
@@ -534,7 +702,9 @@
       if (!photo) return /og:video["']/.test(html);
       if (provider === "tnktok.com") return (html.match(/og:image["']/g) || []).length > 1;
       const json = html.match(/<script[^>]*id=["']discord:component-embed["'][^>]*>([\s\S]*?)<\/script>/i);
-      return !!json && JSON.parse(json[1]).component.components.some((c) => c.type === 12 && c.items?.length > 1);
+      return (
+        !!json && JSON.parse(json[1]).component.components.some((c) => c.type === 12 && c.items?.length > 1)
+      );
     } catch {
       return false;
     }
@@ -549,7 +719,11 @@
     await Promise.all(
       kinds.map(async (kind) => {
         let target = "";
-        for (const provider of ["embeds.now", "tnktok.com"]) {
+        for (const provider of [
+          "embeds.now",
+          ...(["photo", "video"].includes(kind) ? ["mbedfx.app"] : []),
+          "tnktok.com",
+        ]) {
           const ok =
             kind === "photo" || kind === "video"
               ? await tikTokProbe(kind, provider, kind)
@@ -596,7 +770,11 @@
           console.log("Preview check " + primary + " -> " + (target || "original URL"));
         }),
       );
-    if (run === generation) await Promise.all([refreshExternal(run), refreshEnhanced(run)]);
+    if (run === generation)
+      await Promise.all([
+        refreshExternal(run).then(() => refreshMbed(run)),
+        refreshEnhanced(run).then(() => refreshMbed(run, true)),
+      ]);
   }
   function fixMessage(message) {
     if (typeof message.content !== "string") return;

@@ -10,9 +10,13 @@ global.equicord = {
 };
 require("./fixupSocialEmbeds.js");
 const settings = plugin.settings.store;
+const originalHosts = settings.hosts;
 global.setTimeout = (resolve) => queueMicrotask(resolve); // Skip real pacing in offline tests.
 function check(input, expected = input) {
-  for (const run of [(m) => plugin.onBeforeMessageSend("", m), (m) => plugin.onBeforeMessageEdit("", "", m)]) {
+  for (const run of [
+    (m) => plugin.onBeforeMessageSend("", m),
+    (m) => plugin.onBeforeMessageEdit("", "", m),
+  ]) {
     const m = { content: input };
     run(m);
     assert.equal(m.content, expected);
@@ -27,7 +31,11 @@ const rows = [
   ["Newgrounds", "www.newgrounds.com/portal/view/123", "newgroundsez.com/portal/view/123"],
   ["SoundCloud", "soundcloud.com/user/track", "soundcloud.com/user/track"],
   ["Spotify", "open.spotify.com/track/4cOdK2wGLETKBW3PvgPWqT", "fxspotify.com/track/4cOdK2wGLETKBW3PvgPWqT"],
-  ["Spotify", "open.spotify.com/album/1ATL5GLyefJaxhQzSPVrLX", "open.fixspotify.com/album/1ATL5GLyefJaxhQzSPVrLX"],
+  [
+    "Spotify",
+    "open.spotify.com/album/1ATL5GLyefJaxhQzSPVrLX",
+    "open.fixspotify.com/album/1ATL5GLyefJaxhQzSPVrLX",
+  ],
   ["RedNote", "xhslink.com/o/UYLfsAOonh", "fxrednote.seria.moe/o/UYLfsAOonh"],
   ["Weibo", "weibo.com/123/abcd", "weiboez.com/123/abcd"],
   ["LinkedIn", "www.linkedin.com/posts/example", "embeds.now/linkedin.com/posts/example"],
@@ -76,7 +84,9 @@ async function failover() {
         url: "https://v16m.tiktokcdn-us.com/media",
         ok: true,
         status: 206,
-        headers: { get: (k) => (k === "content-type" ? (mode === "audio" ? "audio/mpeg" : "video/mp4") : null) },
+        headers: {
+          get: (k) => (k === "content-type" ? (mode === "audio" ? "audio/mpeg" : "video/mp4") : null),
+        },
       };
     if (!/tnktok\.com$|embeds\.now$/.test(h) || url.includes("linkedin")) throw Error("offline");
     const primary = h.endsWith("embeds.now");
@@ -102,7 +112,10 @@ async function failover() {
       const down = mode === "last" || mode === "audio";
       for (const prefix of ["vm", "vt"]) {
         const input = "https://" + prefix + ".tiktok.com/Example/?a=1#tag";
-        check(input, down ? input : input.replace("tiktok.com", mode === "primary" ? "embeds.now" : "tnktok.com"));
+        check(
+          input,
+          down ? input : input.replace("tiktok.com", mode === "primary" ? "embeds.now" : "tnktok.com"),
+        );
       }
       for (const kind of ["video", "photo"]) {
         const input = "https://www.tiktok.com/@example/" + kind + "/123";
@@ -151,7 +164,12 @@ async function extraRoutes() {
       "@zuck replies",
       "fixthreads.seria.moe/@zuck/post/DTa3-B1EbTp",
     ],
-    ["Facebook", "facebook.com/share/v/1GdMNgXLSG/", "1GdMNgXLSG og:video", "facebed.com/share/v/1GdMNgXLSG/"],
+    [
+      "Facebook",
+      "facebook.com/share/v/1GdMNgXLSG/",
+      "1GdMNgXLSG og:video",
+      "facebed.com/share/v/1GdMNgXLSG/",
+    ],
     [
       "Mastodon",
       "mastodon.social/@wonderofscience/110723800573904226",
@@ -171,7 +189,8 @@ async function extraRoutes() {
   global.fetch = async (url) => {
     const { hostname, pathname } = new URL(url);
     const sample = cases.find((row) => row[1] === pathname.slice(1));
-    let html = "test post please ignore kit pics og: double og:video scorpion og:image @zuck wonder of science";
+    let html =
+      "test post please ignore kit pics og: double og:video scorpion og:image @zuck wonder of science";
     if (hostname === "embeds.now" && sample) {
       html = failed
         ? "generic error page"
@@ -271,7 +290,8 @@ async function moreSites() {
     ["iFunny", "ifunny.co/picture/test-123", "ifunnyez.co/picture/test-123", ""],
     ["Dailymotion", "dai.ly/x8ocv9e", "mbedfx.app/dm/x8ocv9e", "fortune og:video"],
   ];
-  for (const [site, input] of samples) if (["Dailymotion", "AliExpress"].includes(site)) check("https://" + input);
+  for (const [site, input] of samples)
+    if (["Dailymotion", "AliExpress"].includes(site)) check("https://" + input);
   settings.Dailymotion = settings.AliExpress = true;
   let tick,
     down = false;
@@ -318,7 +338,132 @@ async function moreSites() {
     console.log = log;
   }
 }
+async function mbedTests() {
+  const samples = [
+    ["X", "x.com/jack/status/20", "jack/status/20", "just setting up my twttr"],
+    ["Twitter", "twitter.com/jack/status/20", "jack/status/20", "just setting up my twttr"],
+    ["Instagram", "instagram.com/p/BsOGulcndj-/", "p/BsOGulcndj-/", "world_record_egg"],
+    ["Instagram", "instagram.com/reel/DggJ6HXJodo/", "reel/DggJ6HXJodo/", "an aurora from space"],
+    [
+      "Reddit",
+      "reddit.com/r/pics/comments/92dd8/test_post_please_ignore/",
+      "r/pics/comments/92dd8/test_post_please_ignore/",
+      "test post please ignore",
+    ],
+    ["Reddit", "reddit.com/r/comics/s/TjDGhcl22d", "r/comics/s/TjDGhcl22d", "15iyszj"],
+    ["Reddit", "redd.it/92dd8", "comments/92dd8", "test post please ignore"],
+    [
+      "Bluesky",
+      "bsky.app/profile/pfrazee.com/post/3lech75aa7k2f",
+      "profile/pfrazee.com/post/3lech75aa7k2f",
+      "kit pics",
+    ],
+    [
+      "Mastodon",
+      "mastodon.social/@wonderofscience/110723800573904226",
+      "mastodon.social/@wonderofscience/110723800573904226",
+      "wonder of science",
+    ],
+    ["Facebook", "facebook.com/reel/578721235067082", "reel/578721235067082", "double"],
+    ["Facebook", "facebook.com/watch?v=578721235067082", "watch?v=578721235067082", "double"],
+    ["Facebook", "facebook.com/share/v/1GdMNgXLSG/", "share/v/1GdMNgXLSG/", "1gdmngxlsg"],
+    ["Threads", "threads.com/@zuck/post/DTa3-B1EbTp", "@zuck/post/DTa3-B1EbTp", "@zuck"],
+    ["Threads", "threads.com/share/EMVx6cDLh", "th/share/EMVx6cDLh", "raven.faerie"],
+    ["Threads", "threads.net/t/DTa3-B1EbTp", "th/t/DTa3-B1EbTp", "@zuck"],
+    [
+      "Twitch",
+      "clips.twitch.tv/ColdbloodedPowerfulDurianPupper-zS2syJ91CNRIqC4v",
+      "tw/ColdbloodedPowerfulDurianPupper-zS2syJ91CNRIqC4v",
+      "forsen",
+    ],
+    ["Imgur", "imgur.com/gallery/A61SaA1", "im/gallery/A61SaA1", "mrw gifv"],
+    ["Pinterest", "pinterest.com/pin/1060738518503398158/", "pin/1060738518503398158/", "rl7_y"],
+    ["Pinterest", "pin.it/WD7abRnqf", "pin.it/WD7abRnqf", "103160647708755022"],
+    ["YouTube", "youtube.com/shorts/8OD-2bQVimk", "shorts/8OD-2bQVimk", "8od-2bqvimk"],
+    ["YouTube", "youtu.be/jNQXAC9IVRw", "jNQXAC9IVRw", "jawed"],
+    ["YouTube", "www.youtube.com/watch?v=jNQXAC9IVRw", "watch?v=jNQXAC9IVRw", "jawed"],
+    [
+      "TikTok",
+      "tiktok.com/@pointedblind0/photo/7660087732982517006",
+      "@pointedblind0/photo/7660087732982517006",
+      "7660087732982517006",
+    ],
+    [
+      "TikTok",
+      "tiktok.com/@to3a6hn/video/7691524601595088136",
+      "@to3a6hn/video/7691524601595088136",
+      "7691524601595088136",
+    ],
+  ];
+  let tick,
+    down = false,
+    restored = false;
+  global.setInterval = (fn) => {
+    tick = fn;
+    return 1;
+  };
+  settings.hosts = originalHosts;
+  settings.pinShort = settings.youtubeDirect = true;
+  global.fetch = async (url) => {
+    if (restored && url.startsWith("https://fixupx.com/"))
+      return { url, ok: true, text: () => "just setting up my twttr og:title" };
+    const i = samples.findIndex((s) => url === "https://mbedfx.app/" + s[2]);
+    if (i < 0) throw Error("offline");
+    const body =
+      samples[i][3] +
+      ' application/activity+json og:video" /_media/yt <script id="discord:component-embed">{"component":{"components":[{"type":12,"items":[{},{}]}]}}</script>';
+    return { url, ok: true, text: () => (down ? "Ambiguous link" : body) };
+  };
+  const log = console.log;
+  try {
+    console.log = () => {};
+    plugin.start();
+    await new Promise((resolve) => setImmediate(resolve));
+    for (const state of [false, true, false]) {
+      down = state;
+      await tick();
+      for (const [site, input, path] of samples) {
+        const from = "https://" + input;
+        if (!down) check(from, "https://mbedfx.app/" + path);
+        else
+          check(
+            from,
+            site === "Imgur"
+              ? "https://imgurez.com/gallery/A61SaA1"
+              : input.startsWith("pinterest.com")
+                ? "https://www." + input
+                : input.includes("/shorts/")
+                  ? "https://www.youtube.com/watch?v=8OD-2bQVimk"
+                  : from,
+          );
+        settings[site] = false;
+        check(from);
+        settings[site] = true;
+      }
+    }
+    check("https://vm.tiktok.com/ZS4Pknr1x/");
+    check("https://youtu.be/jNQXAC9IVRw?t=10");
+    check("https://youtube.com/shorts/8OD-2bQVimk?t=10", "https://www.youtube.com/watch?v=8OD-2bQVimk&t=10");
+    check("https://youtube.com/watch?v=jNQXAC9IVRw&list=abc");
+    check("https://x.com/jack/status/20?token=test");
+    check("https://reddit.com/r/pics/comments/92dd8/title/comment");
+    check("https://twitch.tv/forsen/clip/SomeClipName", "https://mbedfx.app/tw/SomeClipName");
+    settings.pinShort = settings.youtubeDirect = false;
+    check("https://pin.it/WD7abRnqf");
+    check("https://youtu.be/jNQXAC9IVRw");
+    settings.hosts = "x.com=custom.example";
+    check("https://x.com/jack/status/20", "https://custom.example/jack/status/20");
+    settings.hosts = originalHosts;
+    restored = true;
+    await tick();
+    check("https://x.com/jack/status/20", "https://fixupx.com/jack/status/20");
+  } finally {
+    console.log = log;
+  }
+}
+
 failover()
   .then(extraRoutes)
   .then(moreSites)
+  .then(mbedTests)
   .then(() => console.log(count + " assertions passed"));
