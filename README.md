@@ -22,16 +22,20 @@ Tracking cleanup is on by default. It removes common campaign tags such as utm_s
 | --- | --- | --- |
 | X and Twitter | fixupx.com or fxtwitter.com | The other domain, same operator |
 | Instagram posts and reels | hhinstagram.com | eeinstagram.com |
-| Reddit | vxreddit.com | old.reddit.com |
-| Bluesky | fxbsky.app | bskye.app |
+| Reddit posts and app /s/ shares | vxreddit.com | old.reddit.com |
+| redd.it post codes | embeds.now | Original URL |
+| Bluesky posts | embeds.now | fxbsky.app, then bskye.app |
 | Pixiv artworks | www.phixiv.net | www.ppxiv.net |
-| mastodon.social public post URLs | fxmas.to | Original URL |
+| mastodon.social public post URLs | embeds.now | fxmas.to |
 | TikTok direct video links | embeds.now | tnktok.com, then kktiktok.com |
 | TikTok photo posts and vm/vt short links | embeds.now | tnktok.com, then original link |
 | Facebook Reels and Watch | facebed.com | www.facebed.com, same service |
-| Threads posts | fixthreads.seria.moe | fzthreads.com |
+| Facebook /share/v/ | embeds.now | facebed.com |
+| Threads.com posts and /share/ | embeds.now | fixthreads.seria.moe, then fzthreads.com for posts |
+| Threads.net posts | fixthreads.seria.moe | fzthreads.com |
 | Twitch clips | fxtwitch.seria.moe | clips.twitch.tv |
 | Bilibili BV videos | fxbilibili.seria.moe | vxbilibili.com |
+| YouTube channel handles | embeds.now | Native |
 | YouTube Shorts and Live | Standard YouTube watch link | Native |
 | Regional Pinterest pin links | www.pinterest.com | Native |
 | Snapchat Spotlight | snapchatez.com | Original URL if manually bypassed |
@@ -41,12 +45,22 @@ Tracking cleanup is on by default. It removes common campaign tags such as utm_s
 | Newgrounds art and portal views | newgroundsez.com | No game playback guarantee |
 | SoundCloud | Native preview | Tracking cleanup only |
 | Spotify tracks | fxspotify.com | open.fixspotify.com |
-| Spotify albums and playlists | open.fixspotify.com | Original URL |
+| Spotify albums and playlists | embeds.now | open.fixspotify.com |
+| spotify.link share codes | embeds.now | Original URL |
 | RedNote short links (xhslink.com/o/) | fxrednote.seria.moe | Original URL |
 | Weibo numeric account/post URLs | weiboez.com | Manual bypass |
+| LinkedIn lnkd.in/p/ links | embeds.now | Original URL |
 | LinkedIn posts and feed updates | embeds.now | Original URL |
 | HoYoLAB articles | hoyo.studiobutter.io.vn | Original URL |
 | Bandcamp | Native preview | Tracking cleanup only |
+
+### How the extra previews work
+
+The optional embeds.now routes use separate public samples for each format. They switch on as their checks pass over roughly the first two to three minutes after startup. In the meantime standard providers or the original links are used. A failed check immediately restores that format’s standard route until the next successful check. The plugin never resolves the destination of your short link while you type.
+
+In public sample tests, embeds.now added Bluesky gallery items, Spotify track lists, engagement counts on Threads and Mastodon, and external channel buttons on YouTube. Facebook video shares, LinkedIn post shares, Spotify app links, redd.it links and Threads shares returned post-specific cards. Previews depend on the provider, the particular post and the Discord client. See the [provider format guide](https://embeds.now/).
+
+Reddit /r/.../s/ shares keep the existing handler because a test comment link lost its comment target through embeds.now. Instagram /share/ links stay native because the samples returned unavailable pages. No switch was made for fb.watch, pin.it or youtu.be. Custom Bluesky host overrides take precedence over the enhanced route.
 
 ### Additional formats and limitations
 
@@ -54,13 +68,13 @@ Tracking cleanup is on by default. It removes common campaign tags such as utm_s
 - TikTok photo posts stay galleries and videos stay videos. Direct photo and video links have separate checks. Each short-link prefix (vm and vt) requires both a multi-image gallery and video metadata from the same provider. Short codes do not reveal post type, so only explicit /video/ URLs can use the final kktiktok.com fallback. If no compatible service passes, the original destination is preserved. Image count and playback depend on Discord and the provider.
 - Instagram Stories stay native by default. Enable the experimental Story option for public username and numeric story ID links via oginstagram.com. The plugin cannot detect private posts or recover expired content. Actual Story playback was not verified.
 - Snapchat, Imgur, Newgrounds and Weibo use EmbedEZ redirects. These routes were checked manually and have no background failover. The provider may open a download page when clicked. Disable individual sites to avoid those redirects.
-- Some services share infrastructure. Facebook Watch and Spotify playlists have separate formats but share provider checks with other content. A healthy example cannot guarantee every format.
+- Some services share infrastructure. Facebook Watch and the fallback for Spotify playlists share checks with other formats. A healthy example cannot guarantee every format.
 
 The Hosts setting edits the original five hostname rules. Additional formats are handled in code. Unsupported paths on the original five hosts can also be rewritten. Previews depend on public access, provider availability and Discord settings.
 
 ## Privacy and limitations
 
-On startup and every 30 minutes the plugin checks up to 22 primary routes (24 requests including both media types for each TikTok short-link prefix) in small batches using fixed public examples, contacting third-party providers from your device. It checks backups when a primary fails. Checks use a Discord preview user agent and never submit your drafts. A failed check can leave a link unchanged until the next check. A successful check cannot guarantee playback for every post.
+On startup and every 30 minutes the plugin checks up to 33 primary routes (35 requests including both media types for each TikTok short-link prefix) in small batches using fixed public examples, contacting third-party providers from your device. The plugin also monitors standard providers for fallback. Checks use a Discord preview user agent and never submit your drafts. A failed check can leave a link unchanged until the next check. A successful check cannot guarantee playback for every post.
 
 Rewritten links are visible to recipients. Preview services can receive the path and query parameters when links are fetched. Avoid sharing private or signed URLs. Only install scripts you trust because dev builds execute JavaScript from the plugins directory.
 

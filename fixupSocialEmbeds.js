@@ -25,7 +25,7 @@
     X: ["x.com"],
     Twitter: ["twitter.com"],
     Instagram: ["instagram.com"],
-    Reddit: ["reddit.com"],
+    Reddit: ["reddit.com", "redd.it"],
     Bluesky: ["bsky.app"],
     YouTube: ["youtube.com", "m.youtube.com", "youtu.be"],
     Pixiv: ["pixiv.net"],
@@ -42,10 +42,10 @@
     DeviantArt: ["deviantart.com"],
     Newgrounds: ["newgrounds.com"],
     SoundCloud: ["soundcloud.com"],
-    Spotify: ["open.spotify.com"],
+    Spotify: ["open.spotify.com", "spotify.link"],
     RedNote: ["xhslink.com"],
     Weibo: ["weibo.com"],
-    LinkedIn: ["linkedin.com"],
+    LinkedIn: ["linkedin.com", "lnkd.in"],
     HoYoLAB: ["hoyolab.com"],
     Bandcamp: ["bandcamp.com"],
   };
@@ -79,6 +79,88 @@
       return "Pinterest";
     return siteByHost.get(host);
   }
+  // Keep each format independent. A working full link does not prove a short link resolves.
+  // Each probe uses a fixed public example, never a draft or a user-supplied URL.
+  const enhanced = [
+    // Site, source host, accepted path, probe path, content marker, required preview feature.
+    [
+      "Bluesky",
+      "bsky.app",
+      /^\/profile\/[\w.:-]+\/post\/[\w-]+\/?$/,
+      "/profile/pfrazee.com/post/3lech75aa7k2f",
+      "kit pics",
+      "gallery",
+    ],
+    ["Reddit", "redd.it", /^\/[a-z0-9]{4,10}\/?$/i, "/92dd8", "test post please ignore", "upvotes"],
+    [
+      "Spotify",
+      "open.spotify.com",
+      /^\/album\/[\da-zA-Z]{22}\/?$/,
+      "/album/1ATL5GLyefJaxhQzSPVrLX",
+      "scorpion",
+      "tracks",
+    ],
+    [
+      "Spotify",
+      "open.spotify.com",
+      /^\/playlist\/[\da-zA-Z]{22}\/?$/,
+      "/playlist/37i9dQZF1DXcBWIGoYBM5M",
+      "37i9dqzf1dxcbwigoybm5m",
+      "tracks",
+    ],
+    ["Spotify", "spotify.link", /^\/[\w-]{6,32}\/?$/, "/zu1pVRAg6Db", "29x5jrazjzousnf45dhca5", "tracks"],
+    ["LinkedIn", "lnkd.in", /^\/p\/[\w-]+\/?$/, "/p/eXW-3-RF", "alain terim", "og:image"],
+    ["Threads", "threads.com", /^\/share\/[\w-]+\/?$/, "/share/EMVx6cDLh", "raven.faerie", "gallery"],
+    ["Threads", "threads.com", /^\/@[\w.-]+\/post\/[\w-]+\/?$/, "/@zuck/post/DTa3-B1EbTp", "@zuck", "replies"],
+    ["Facebook", "facebook.com", /^\/share\/v\/[\w-]+\/?$/, "/share/v/1GdMNgXLSG/", "1gdmngxlsg", "og:video"],
+    [
+      "Mastodon",
+      "mastodon.social",
+      /^\/@[\w.-]+\/\d+\/?$/,
+      "/@wonderofscience/110723800573904226",
+      "wonder of science",
+      "og:video",
+    ],
+    ["YouTube", "youtube.com", /^\/@[\w.-]+\/?$/, "/@NASA", "@nasa", "nasa.gov"],
+  ];
+  const available = new Map();
+  let generation = 0;
+  async function refreshEnhanced(run) {
+    let sent = 0;
+    for (const entry of enhanced) {
+      const [site, domain, , sample, marker, feature] = entry;
+      if (settings.store[site] === false) {
+        available.delete(entry);
+        continue;
+      }
+      // TikTok and LinkedIn already use seven requests on a normal startup.
+      // Allow three more in the first minute, then resume with a fresh window.
+      const delay = sent++ === 3 ? 48000 : 7500;
+      await new Promise((resolve) => setTimeout(resolve, delay));
+      if (run !== generation) return;
+      const ok = await healthy("embeds.now", "/" + domain + sample, marker, feature);
+      if (run !== generation) return;
+      available.set(entry, ok);
+      console.log(
+        "Enhanced " +
+          domain +
+          sample.split("/").slice(0, 2).join("/") +
+          " -> " +
+          (ok ? "embeds.now" : "standard route"),
+      );
+    }
+  }
+  function enhancedLink(site, host, url, rule) {
+    // Respect custom or removed Bluesky mappings in the existing Hosts setting.
+    if (site === "Bluesky" && rule?.configured !== "fxbsky.app") return;
+    if (rule && site !== "Bluesky") return;
+    const entry = enhanced.find(
+      ([owner, domain, pattern]) => owner === site && domain === host && pattern.test(url.pathname),
+    );
+    if (entry && available.get(entry) === true)
+      return "https://embeds.now/" + host + url.pathname + url.search + url.hash;
+  }
+
   function rewrite(value, rules) {
     let url;
     try {
@@ -122,11 +204,15 @@
         url.search = kept ? "?" + kept : "";
       }
     }
+    if (site === "Instagram" && path.startsWith("/share/") && rule?.configured === "hhinstagram.com")
+      return original;
     if (site === "Instagram" && /^\/stories(?:\/|$)/i.test(path)) {
       if (!settings.store.instagramStories || !/^\/stories\/(?!highlights\/)[\w.]+\/\d+\/?$/.test(path))
         return original;
       return "https://oginstagram.com" + path + url.search + url.hash;
     }
+    const improved = enhancedLink(site, host, url, rule);
+    if (improved) return improved;
     if (rule) {
       if (!rule.outputHost) return original;
       url.hostname = rule.outputHost;
@@ -154,6 +240,8 @@
       return "https://" + dest + (dest === primary ? p : backupPath) + suffix;
     }
     if (site === "YouTube" && /^\/clip\/[\w-]+\/?$/.test(path)) return "https://www.youtube.com" + path + suffix;
+    if (host === "facebook.com" && /^\/share\/v\/[\w-]+\/?$/.test(path)) return via("facebed.com");
+    if (host === "threads.com" && /^\/share\/[\w-]+\/?$/.test(path)) return via("fixthreads.seria.moe");
     if (site === "Facebook" && /^\/watch\/?$/.test(path) && /[?&]v=\d+(?:&|$)/.test(url.search))
       return via("facebed.com");
     if (site === "TikTok") return tikTokLink(host, path, suffix);
@@ -167,14 +255,14 @@
     if (site === "DeviantArt" && /^\/[\w-]+\/art\/[\w-]+-\d+\/?$/.test(path)) return via("fixdeviantart.com");
     if (site === "Newgrounds" && /^\/(?:art\/view\/[\w-]+\/[\w-]+|portal\/view\/\d+)\/?$/.test(path))
       return via("newgroundsez.com");
-    if (site === "Spotify" && /^\/(?:track|album|playlist)\/[A-Za-z0-9]{22}\/?$/.test(path)) {
+    if (host === "open.spotify.com" && /^\/(?:track|album|playlist)\/[A-Za-z0-9]{22}\/?$/.test(path)) {
       if (path.startsWith("/track/")) return via("fxspotify.com");
       return via("open.fixspotify.com");
     }
     if (site === "RedNote" && /^\/o\/[\w-]+\/?$/.test(path)) return via("fxrednote.seria.moe");
     if (site === "Weibo" && /^\/\d+\/[A-Za-z0-9]+\/?$/.test(path)) return via("weiboez.com");
     if (
-      site === "LinkedIn" &&
+      host === "linkedin.com" &&
       /^\/(?:posts\/[^/]+|feed\/update\/urn:li:(?:ugcPost|activity|share):\d+)\/?$/.test(path)
     )
       return via("embeds.now", "/linkedin.com" + path);
@@ -282,7 +370,13 @@
       }
       if (!response.ok || new URL(response.url).hostname !== host) return false;
       const html = (await response.text()).toLowerCase();
-      return html.includes(tag) && html.includes(marker);
+      if (!html.includes(marker)) return false;
+      if (host === "embeds.now" && !html.includes("discord:component-embed")) return false;
+      if (tag !== "gallery") return html.includes(tag);
+      const script = html.match(/<script[^>]*id=["']discord:component-embed["'][^>]*>([\s\S]*?)<\/script>/i);
+      return (
+        !!script && JSON.parse(script[1]).component.components.some((c) => c.type === 12 && c.items?.length > 1)
+      );
     } catch {
       return false;
     }
@@ -388,6 +482,7 @@
   }
 
   async function refresh() {
+    const run = ++generation;
     await refreshTikTok();
     const checks = new Map();
     function check(host, path, marker, tag) {
@@ -411,6 +506,7 @@
           console.log("Preview check " + primary + " -> " + (target || "original URL"));
         }),
       );
+    if (run === generation) await refreshEnhanced(run);
   }
   function fixMessage(message) {
     if (typeof message.content !== "string") return;
@@ -418,7 +514,7 @@
       let [inputHost, outputHost = ""] = pair.split("=");
       inputHost = inputHost.trim().toLowerCase();
       const host = outputHost.trim().toLowerCase();
-      return { inputHost, outputHost: routes.get(host) ?? host };
+      return { inputHost, configured: host, outputHost: routes.get(host) ?? host };
     });
     for (const rule of rules.slice()) {
       if (DEFAULT_REPLACEMENTS.some((r) => r.inputHost === rule.inputHost.trim()))
@@ -432,10 +528,12 @@
     authors: [{ name: "patchstep", id: "0" }],
     settings,
     stop() {
+      generation++;
       clearInterval(timer);
     },
     start() {
       routes.clear();
+      available.clear();
       const samples = [
         ["www.pixiv.net/en/artworks/124748386", "www.phixiv.net/artworks/124748386"],
         ["mastodon.social/@abc/123", "fxmas.to/mastodon.social/@abc/123"],

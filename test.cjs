@@ -10,6 +10,7 @@ global.equicord = {
 };
 require("./fixupSocialEmbeds.js");
 const settings = plugin.settings.store;
+global.setTimeout = (resolve) => queueMicrotask(resolve); // Skip real pacing in offline tests.
 function check(input, expected = input) {
   for (const run of [(m) => plugin.onBeforeMessageSend("", m), (m) => plugin.onBeforeMessageEdit("", "", m)]) {
     const m = { content: input };
@@ -120,4 +121,92 @@ async function failover() {
     console.log = log;
   }
 }
-failover().then(() => console.log(count + " assertions passed"));
+async function extraRoutes() {
+  const cases = [
+    [
+      "Bluesky",
+      "bsky.app/profile/pfrazee.com/post/3lech75aa7k2f",
+      "kit pics",
+      "fxbsky.app/profile/pfrazee.com/post/3lech75aa7k2f",
+    ],
+    ["Reddit", "redd.it/92dd8", "test post please ignore upvotes"],
+    [
+      "Spotify",
+      "open.spotify.com/album/1ATL5GLyefJaxhQzSPVrLX",
+      "scorpion tracks",
+      "open.fixspotify.com/album/1ATL5GLyefJaxhQzSPVrLX",
+    ],
+    [
+      "Spotify",
+      "open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
+      "37i9dQZF1DXcBWIGoYBM5M tracks",
+      "open.fixspotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M",
+    ],
+    ["Spotify", "spotify.link/zu1pVRAg6Db", "29X5jraZJzOuSNF45dhca5 tracks"],
+    ["LinkedIn", "lnkd.in/p/eXW-3-RF", "alain terim og:image"],
+    ["Threads", "threads.com/share/EMVx6cDLh", "raven.faerie", "fixthreads.seria.moe/share/EMVx6cDLh"],
+    [
+      "Threads",
+      "threads.com/@zuck/post/DTa3-B1EbTp",
+      "@zuck replies",
+      "fixthreads.seria.moe/@zuck/post/DTa3-B1EbTp",
+    ],
+    ["Facebook", "facebook.com/share/v/1GdMNgXLSG/", "1GdMNgXLSG og:video", "facebed.com/share/v/1GdMNgXLSG/"],
+    [
+      "Mastodon",
+      "mastodon.social/@wonderofscience/110723800573904226",
+      "wonder of science og:video",
+      "fxmas.to/mastodon.social/@wonderofscience/110723800573904226",
+    ],
+    ["YouTube", "youtube.com/@NASA", "@nasa nasa.gov"],
+  ];
+  const saved = console.log;
+  let tick,
+    failed = false;
+  global.setInterval = (f) => {
+    tick = f;
+    return 1;
+  };
+  global.fetch = async (url) => {
+    const { hostname, pathname } = new URL(url);
+    const sample = cases.find((row) => row[1] === pathname.slice(1));
+    let html = "test post please ignore kit pics og: double og:video scorpion og:image @zuck wonder of science";
+    if (hostname === "embeds.now" && sample) {
+      html = failed
+        ? "generic error page"
+        : sample[2] +
+          '<script id="discord:component-embed">{"component":{"components":[{"type":12,"items":[{},{}]}]}}</script>';
+    }
+    return { url, ok: true, text: () => html };
+  };
+  try {
+    console.log = () => {};
+    settings.stripTracking = true;
+    plugin.start();
+    await new Promise((resolve) => setImmediate(resolve));
+    for (const state of [false, true, false]) {
+      failed = state;
+      await tick();
+      for (const [site, path, , fallback = path] of cases) {
+        const source = "https://" + path + "?utm_source=abc&lang=en#ref";
+        check(source, "https://" + (failed ? fallback : "embeds.now/" + path) + "?lang=en#ref");
+        check("<" + source + ">");
+        settings[site] = false;
+        check(source);
+        settings[site] = true;
+      }
+    }
+    check("https://instagram.com/share/reel/abc");
+    check("https://lnkd.in/not-a-post");
+    check("https://pin.it/7mbUz5Bqd");
+    check("https://youtube.com/@NASA/videos");
+    check("https://reddit.com/r/test/s/test", "https://vxreddit.com/r/test/s/test");
+    settings.hosts = "bsky.app=custom.example";
+    check("https://" + cases[0][1], "https://custom.example/profile/pfrazee.com/post/3lech75aa7k2f");
+  } finally {
+    console.log = saved;
+  }
+}
+failover()
+  .then(extraRoutes)
+  .then(() => console.log(count + " assertions passed"));
