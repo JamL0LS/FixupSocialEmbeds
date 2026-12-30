@@ -25,7 +25,7 @@ function check(input, expected = input) {
 }
 const rows = [
   ["Snapchat", "www.snapchat.com/spotlight/W7_abcdefghijklmn", "snapchatez.com/spotlight/W7_abcdefghijklmn"],
-  ["Imgur", "imgur.com/gallery/title-123", "imgurez.com/gallery/title-123"],
+  ["Imgur", "imgur.com/gallery/title-123", "imgur.com/gallery/title-123"],
   ["Tumblr", "abc.tumblr.com/post/123/test", "tpmblr.com/abc/123/test"],
   ["DeviantArt", "www.deviantart.com/artist/art/Title-123", "fixdeviantart.com/artist/art/Title-123"],
   ["Newgrounds", "www.newgrounds.com/portal/view/123", "newgroundsez.com/portal/view/123"],
@@ -429,7 +429,7 @@ async function mbedTests() {
           check(
             from,
             site === "Imgur"
-              ? "https://imgurez.com/gallery/A61SaA1"
+              ? "https://imgur.com/gallery/A61SaA1"
               : input.startsWith("pinterest.com")
                 ? "https://www." + input
                 : input.includes("/shorts/")
@@ -578,7 +578,40 @@ async function secondaryTests() {
   }
 }
 
+async function formatTests() {
+  let tick, mode;
+  global.setInterval = fn => { tick = fn; return 1; };
+  settings.hosts = originalHosts;
+  global.fetch = async url => {
+    const h = new URL(url).hostname;
+    const text = h === "old.reddit.com" ? "test post please ignore og:title"
+      : h === "eeinstagram.com" ? "world_record_egg og:image"
+      : mode === "down" ? ""
+      : h === "fix.vg" && url.includes("/reddit.com/") ? "15iyszj discord:component-embed"
+      : h === "fix.vg" || (h === "oginstagram.com" && mode === "first") ? 'an aurora from space og:video"'
+      : "";
+    return { ok: true, url, text: () => text };
+  };
+  const log = console.log;
+  try {
+    console.log = () => {};
+    plugin.start();
+    await new Promise(resolve => setImmediate(resolve));
+    for (mode of ["first", "second", "down", "first"]) {
+      await tick();
+      const reel = "/reel/Abc/?a=1#part", share = "/r/comics/s/TjDGhcl22d";
+      check("https://instagram.com" + reel, "https://" +
+        (mode === "first" ? "oginstagram.com" : mode === "second" ? "fix.vg/instagram.com" : "instagram.com") + reel);
+      check("https://reddit.com" + share, "https://" + (mode === "down" ? "" : "fix.vg/") + "reddit.com" + share);
+      check("https://instagram.com/p/abc", "https://eeinstagram.com/p/abc");
+      check("https://reddit.com/r/pics/comments/abc", "https://old.reddit.com/r/pics/comments/abc");
+      check("https://imgur.com/gallery/A61SaA1");
+    }
+  } finally { console.log = log; }
+}
+
 failover()
+  .then(formatTests)
   .then(extraRoutes)
   .then(moreSites)
   .then(mbedTests)

@@ -472,6 +472,26 @@
     }
   }
 
+  // A normal Reddit post or Instagram photo cannot validate these fallback paths.
+  const formatBackups = [
+    ["Reddit", "vxreddit.com", /^\/r\/\w+\/s\/\w{10}\/?$/, "fix.vg", "/reddit.com",
+      "/r/comics/s/TjDGhcl22d", "15iyszj", "discord:component-embed"],
+    ["Instagram", "hhinstagram.com", /^\/reel\/[\w-]+\/?$/, "oginstagram.com", "",
+      "/reel/DggJ6HXJodo/", "an aurora from space", 'og:video"'],
+    ["Instagram", "hhinstagram.com", /^\/reel\/[\w-]+\/?$/, "fix.vg", "/instagram.com",
+      "/reel/DggJ6HXJodo/", "an aurora from space", 'og:video"'],
+  ];
+  async function refreshFormats(run) {
+    for (const entry of formatBackups) {
+      const [site, primary, , domain, prefix, sample, marker, tag] = entry;
+      if (run !== generation) return;
+      const ok = settings.store[site] !== false && routes.get(primary) !== primary &&
+        await healthy(domain, prefix + sample, marker, tag);
+      if (run !== generation) return;
+      available.set(entry, ok);
+    }
+  }
+
   function rewrite(value, rules) {
     let url;
     try {
@@ -527,6 +547,15 @@
     if (improved) return improved;
     const alternate = mbedLink(site, host, url, rule);
     if (alternate) return alternate;
+    let needsFormatBackup = false;
+    for (const entry of formatBackups) {
+      const [owner, primary, pattern, domain, prefix] = entry;
+      if (site !== owner || rule?.configured !== primary || rule.outputHost === primary || !pattern.test(path))
+        continue;
+      needsFormatBackup = true;
+      if (available.get(entry)) return "https://" + domain + prefix + path + url.search + url.hash;
+    }
+    if (needsFormatBackup) return original;
     if (!rule) {
       const backup = secondaryLink(site, host, url);
       if (backup) return backup;
@@ -638,7 +667,6 @@
       return via("facebed.com");
     if (site === "TikTok") return tikTokLink(host, path, suffix);
     if (site === "Snapchat" && /^\/spotlight\/[\w-]{15,}\/?$/.test(path)) return via("snapchatez.com");
-    if (site === "Imgur" && /^\/gallery\/[\w-]+\/?$/.test(path)) return via("imgurez.com");
     if (site === "Tumblr") {
       if (host === "tumblr.com" && /^\/[\w-]+\/\d+/.test(path)) return via("tpmblr.com");
       if (host !== "tumblr.com" && /^\/post\/\d+/.test(path))
@@ -916,6 +944,7 @@
       );
     if (run === generation)
       await Promise.all([
+        refreshFormats(run),
         refreshExternal(run)
           .then(() => refreshMbed(run))
           .then(() => refreshSecondary(run)),

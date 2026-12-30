@@ -96,8 +96,8 @@ Tracking cleanup is on by default. It removes common campaign tags such as utm_s
 | Links | Primary | Backup |
 | --- | --- | --- |
 | X and Twitter | fixupx.com or fxtwitter.com | mbedfx.app for status links, then the other domain |
-| Instagram posts and reels | hhinstagram.com | mbedfx.app for /p/ and /reel/, then eeinstagram.com |
-| Reddit posts and app /s/ shares | vxreddit.com | mbedfx.app for subreddit posts and /s/ shares, then old.reddit.com |
+| Instagram posts and reels | hhinstagram.com | mbedfx.app, then eeinstagram.com for posts or oginstagram.com and fix.vg for Reels |
+| Reddit posts and app /s/ shares | vxreddit.com | mbedfx.app, then old.reddit.com for posts or fix.vg for /s/ shares |
 | redd.it post codes | embeds.now | mbedfx.app |
 | Bluesky posts | embeds.now | fxbsky.app, then mbedfx.app and bskye.app |
 | Pixiv artworks | www.phixiv.net | www.ppxiv.net |
@@ -120,7 +120,7 @@ Tracking cleanup is on by default. It removes common campaign tags such as utm_s
 | Pinterest pins, including regional domains | mbedfx.app | EmbedEZ, then www.pinterest.com |
 | pin.it shares (opt-in) | mbedfx.app | EmbedEZ, then original URL |
 | Snapchat Spotlight | snapchatez.com | Original URL if manually bypassed |
-| Imgur galleries | mbedfx.app for recognized IDs | imgurez.com |
+| Imgur galleries | mbedfx.app for recognized IDs | Original link |
 | Tumblr posts | tpmblr.com | txtumblr.com |
 | DeviantArt artwork | fixdeviantart.com | EmbedEZ |
 | Newgrounds art and portal views | newgroundsez.com | No game playback guarantee |
@@ -155,7 +155,9 @@ Reddit /r/.../s/ shares use vxreddit first. Two mbedfx tests resolved to the mat
 
 ### mbedfx comparison
 
-[mbedfx](https://github.com/shamu4life/mbedfx) returned playable MP4 responses for a YouTube Short, a Pinterest video and an Imgur gallery where imgurez returned 404. Another Imgur gallery worked with both providers. A cold Shorts request initially returned a YouTube player instead of direct media. The Shorts check requires a media URL. Plain watch and youtu.be links already have native previews, so direct playback through mbedfx is opt-in. Links with timestamps or playlist options stay on YouTube. One pin.it video worked, but two other short links failed. Leave that option off for native handling.
+Public samples for Reddit app shares and Instagram Reels are checked separately on the new fallback services when the primary is unavailable. The fix.vg Reddit response contained the expected post ID and Discord component. Both oginstagram.com and fix.vg served MP4 bytes for a public NASA Reel. These checks cannot confirm rendering in Discord or detect a failure limited to one user post. No draft link is sent to these checks.
+
+[mbedfx](https://github.com/shamu4life/mbedfx) returned playable MP4 responses for a YouTube Short, a Pinterest video and an Imgur gallery where imgurez returned 404. Imgurez returned 404 for both galleries in the latest check. FxImgur redirected to the homepage. Neither is used as a backup. A cold Shorts request initially returned a YouTube player instead of direct media. The Shorts check requires a media URL. Plain watch and youtu.be links already have native previews, so direct playback through mbedfx is opt-in. Links with timestamps or playlist options stay on YouTube. One pin.it video worked, but two other short links failed. Leave that option off for native handling.
 
 Direct TikTok photos produced a multi-image gallery and a direct video returned MP4. A short video resolved, but the short photo link gave an ambiguous result even with the TikTok prefix. Neither vm nor vt uses mbedfx. Existing richer embeds.now previews remain preferred.
 
@@ -163,7 +165,7 @@ Backup checks run only when the corresponding provider check fails. The plugin u
 
 ### Independent backup checks
 
-- [EmbedEZ](https://embedez.com/) handles clean DeviantArt, Misskey, RedNote and Pinterest links if their usual service fails. The rewritten URL contains the encoded public post address and can open a download page. The plugin skips this fallback if a query or fragment remains after tracking cleanup. One pin.it video worked and two shares failed. A second RedNote sample failed on multiple services. Individual posts can still be unavailable.
+- [EmbedEZ](https://embedez.com/) handles clean DeviantArt, Misskey, RedNote and Pinterest links if their usual service fails. The rewritten URL contains the encoded public post address and can open a download page. The plugin skips this fallback if a query or fragment remains after tracking cleanup. One pin.it video worked. A public board link failed on both mirrors, and short codes do not reveal the destination type. Leave pin.it disabled for boards. A second RedNote sample failed on multiple services. Individual posts can still be unavailable.
 - [FixSpotify](https://github.com/evastarlight/fixspotify) resolved a spotify.link share to the matching playlist and cover image. The check validates the destination host, playlist ID and card. This sample does not establish coverage for every track or album share.
 - [fix.vg](https://fix.vg/) returned a playable LinkedIn ugcPost feed video. Direct post slugs and lnkd.in shares failed, so they retain their current route. Weibo desktop and mobile links have independent image and video checks. A desktop gallery returned nine items. Until both checks for a format pass, links of that format use weiboez.com, which can open a download page.
 - No independent alternative passed for every remaining site. For example, TubeFix returned an empty PeerTube video field, FixNewgrounds returned HTTP 530, and the tested Dailymotion and dai.ly alternatives failed. Existing routes remain in place.
@@ -173,7 +175,7 @@ Backup checks run only when the corresponding provider check fails. The plugin u
 - [mbedfx](https://github.com/shamu4life/mbedfx) handles the listed public instances only. Lemmy, Misskey and Streamable use alternate attachment metadata. Some previews include translated text. PeerTube supports /w/ links on framatube.org. Other independent servers, private pages and unrecognized URL formats are left alone.
 - [FxGoComics](https://github.com/shayypy/fxgocomics) supports dated comic pages. [fxptt](https://github.com/seriaati/fxptt) builds article galleries from public images. Some source images can expire independently of the post.
 - Dailymotion and [AliExpress](https://github.com/Alfredooe/fixaliexpress) are off by default. Turn them on individually in plugin settings to try them. A public Dailymotion sample returned playable video, but another active one failed. Two product cards included the correct title and image, while another showed a generic placeholder. Enabling these options shares rewritten links with the selected preview provider when fetched.
-- The routes from GoComics through AliExpress with background checks fall back to the original destination if no provider passes. Checks use fixed public URLs. The iFunny picture route uses the same manually tested EmbedEZ redirect approach as Imgur. It can open a download page.
+- The routes from GoComics through AliExpress with background checks fall back to the original destination if no provider passes. Checks use fixed public URLs. The iFunny picture route uses a manually tested EmbedEZ redirect. It can open a download page.
 
 ### Additional formats and limitations
 
@@ -182,7 +184,7 @@ Backup checks run only when the corresponding provider check fails. The plugin u
 - YouTube Clips keep their clip ID on www.youtube.com. Live URLs become watch links. Single Imgur images stay native.
 - TikTok photo posts stay galleries and videos stay videos. Direct photo and video links have separate checks. Each short-link prefix (vm and vt) requires both a multi-image gallery and video metadata from the same provider. Short codes do not reveal post type, so only explicit /video/ URLs can use the final kktiktok.com fallback. If no compatible service passes, the original destination is preserved. Image count and playback depend on Discord and the provider.
 - Instagram Stories stay native by default. Enable the experimental Story option for public username and numeric story ID links via oginstagram.com. The plugin cannot detect private posts or recover expired content. Actual Story playback was not verified.
-- Snapchat, Newgrounds, iFunny and the Imgur fallback use EmbedEZ redirects. These routes were checked manually and have no background failover. The provider may open a download page when clicked. Disable individual sites to avoid those redirects.
+- Snapchat, Newgrounds and iFunny use EmbedEZ redirects. These routes were checked manually and have no background failover. The provider may open a download page when clicked. Disable individual sites to avoid those redirects.
 - Some services share infrastructure. Facebook Watch and the fallback for Spotify playlists share checks with other formats. A healthy example cannot guarantee every format.
 
 The Hosts setting edits the original five hostname rules. Additional formats are handled in code. Unsupported paths on the original five hosts can also be rewritten. Previews depend on public access, provider availability and Discord settings.
